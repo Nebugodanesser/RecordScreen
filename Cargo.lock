@@ -1065,6 +1065,7 @@ dependencies = [
  "cairo-rs",
  "chrono",
  "clap",
+ "futures-util",
  "gio",
  "glib",
  "glib-build-tools",

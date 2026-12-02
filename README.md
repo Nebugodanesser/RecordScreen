@@ -37,7 +37,7 @@ save the result as an MP4 file.
 ## Requirements
 
 - Linux with GNOME Shell and Wayland (X11 is not supported by the area overlay).
-- GTK 4.22+ and libadwaita 1.9+.
+- GTK 4.18+ and libadwaita 1.7+.
 - GStreamer 1.24+ with `pipewiresrc`, `pulsesrc`, `x264enc`, `voaacenc` and
   `mp4mux`.
 - `xdg-desktop-portal` and `xdg-desktop-portal-gnome`.
@@ -46,10 +46,11 @@ save the result as an MP4 file.
   overlay on compositors that support `wlr-layer-shell` (KDE Plasma, Sway). GNOME
   does not support that protocol; there the app uses native windows, the GNOME
   screencast indicator and a frozen screenshot for area selection.
-- On GNOME, the AppIndicator extension is needed for the tray icon
-  (`gnome-shell-extension-appindicator`, or `ubuntu-appindicators@ubuntu.com` on
-  Ubuntu). Without it the app still works, but the timer is only visible in the
-  GNOME screencast indicator.
+- On GNOME, an AppIndicator/StatusNotifier host extension is needed for the tray
+  icon. The Debian/Ubuntu package `gnome-shell-extension-appindicator` provides
+  the `ubuntu-appindicators@ubuntu.com` extension; an upstream installation uses
+  `appindicatorsupport@rgcjonas.gmail.com`. Without it the app still works, but
+  the timer is only visible in the GNOME screencast indicator.
 
 ## Installation
 
@@ -77,7 +78,8 @@ sudo apt install \
   gstreamer1.0-pipewire gstreamer1.0-plugins-base \
   gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
   gstreamer1.0-plugins-ugly gstreamer1.0-tools \
-  xdg-desktop-portal xdg-desktop-portal-gnome
+  xdg-desktop-portal xdg-desktop-portal-gnome \
+  gnome-shell-extension-appindicator
 ```
 
 Install Rust 1.85 or newer if it is not available yet:
@@ -93,6 +95,15 @@ Build and install:
 make build
 sudo make install
 ```
+
+`make install` only copies the already built files; run `make build` as your
+normal user first so that Rust is not invoked through `sudo`.
+
+After the first install, log out and back in. GNOME Shell needs to discover the
+new `.desktop` file before it accepts notifications from the application. Also
+make sure the AppIndicator extension is enabled, for example with
+`gnome-extensions enable ubuntu-appindicators@ubuntu.com` for the Debian/Ubuntu
+package.
 
 The default prefix is `/usr/local`. To install under `/usr`:
 

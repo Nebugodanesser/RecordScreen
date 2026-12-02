@@ -16,6 +16,7 @@ pub struct CaptureInfo {
 pub enum AppEvent {
     PortalReady(CaptureInfo),
     PortalFailed { message: String, cancelled: bool },
+    PortalClosed,
     PipelinePlaying,
     PipelineEos,
     PipelineError(String),

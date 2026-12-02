@@ -76,6 +76,7 @@ pub struct MainWindow {
     stop_timeout: RefCell<Option<glib::SourceId>>,
     last_tick: Cell<u64>,
     pending_quit: Cell<bool>,
+    portal_closed: Cell<bool>,
     self_weak: RefCell<Weak<MainWindow>>,
 }
 
@@ -273,6 +274,7 @@ impl MainWindow {
             stop_timeout: RefCell::new(None),
             last_tick: Cell::new(0),
             pending_quit: Cell::new(false),
+            portal_closed: Cell::new(false),
             self_weak: RefCell::new(Weak::new()),
         });
         *this.self_weak.borrow_mut() = Rc::downgrade(&this);
@@ -593,6 +595,7 @@ impl MainWindow {
             AppEvent::PortalFailed { message, cancelled } => {
                 self.on_portal_failed(message, cancelled)
             }
+            AppEvent::PortalClosed => self.on_portal_closed(),
             AppEvent::PipelinePlaying => self.on_pipeline_playing(),
             AppEvent::PipelineEos => self.on_pipeline_eos(),
             AppEvent::PipelineError(error) => self.on_pipeline_error(error),
@@ -613,6 +616,7 @@ impl MainWindow {
             return;
         }
         logging::log("starting the portal capture");
+        self.portal_closed.set(false);
         self.set_state(UiState::WaitingPortal);
         self.service.start_capture();
     }
@@ -902,6 +906,16 @@ impl MainWindow {
     }
 
     fn on_pipeline_error(&self, error: String) {
+        // Closing the portal session from GNOME Shell's screen-sharing
+        // indicator destroys the PipeWire node, which makes pipewiresrc fail
+        // with not-negotiated. Everything written to the MP4 so far is still
+        // valid, so finish it the same way a normal stop would.
+        if self.portal_closed.get() || self.state.get() == UiState::Stopping {
+            logging::log(format!("pipeline error while stopping: {error}"));
+            self.on_pipeline_eos();
+            return;
+        }
+
         self.remove_stop_timeout();
         let result = self
             .recorder
@@ -962,6 +976,19 @@ impl MainWindow {
         if cancelled {
             let text = self.i18n.borrow().t("portal_cancelled");
             self.toast(&text, 4);
+        }
+    }
+
+    fn on_portal_closed(&self) {
+        logging::log(format!(
+            "portal session closed in state {:?}",
+            self.state.get()
+        ));
+        self.portal_closed.set(true);
+        match self.state.get() {
+            UiState::Starting | UiState::Recording => self.stop_recording(),
+            UiState::SelectingArea => self.cancel_selection(false),
+            _ => {}
         }
     }
 

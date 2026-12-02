@@ -55,11 +55,35 @@ impl AsyncService {
         self.runtime.spawn(async move {
             match open_capture().await {
                 Ok((session, info)) => {
+                    // Subscribe before announcing the stream so a session that
+                    // GNOME closes from its screen-sharing indicator is not
+                    // missed. Without this the recorder only sees the stream
+                    // disappear and reports the file as partial.
+                    let closed = session.receive_closed().await;
+
                     if event_tx.send(AppEvent::PortalReady(info)).is_err() {
                         let _ = session.close().await;
                         return;
                     }
-                    let _ = close_rx.await;
+
+                    match closed {
+                        Ok(closed) => {
+                            futures_util::pin_mut!(closed);
+                            tokio::select! {
+                                _ = close_rx => {}
+                                _ = futures_util::StreamExt::next(&mut closed) => {
+                                    let _ = event_tx.send(AppEvent::PortalClosed);
+                                }
+                            }
+                        }
+                        Err(error) => {
+                            eprintln!(
+                                "record-screen: cannot watch portal session: {error}"
+                            );
+                            let _ = close_rx.await;
+                        }
+                    }
+
                     if let Err(error) = session.close().await {
                         // When the recording is stopped from GNOME Shell's own
                         // screen-sharing indicator, GNOME closes the portal

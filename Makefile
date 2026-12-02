@@ -29,7 +29,8 @@ run: build
 deb: build
 	cargo deb
 
-install: build
+install:
+	@test -x $(BINARY) || { echo "error: $(BINARY) not found; run 'make build' first" >&2; exit 1; }
 	install -Dm755 $(BINARY) $(DESTDIR)$(BINDIR)/record-screen
 	install -Dm644 data/$(APP_ID).desktop $(DESTDIR)$(APPDIR)/$(APP_ID).desktop
 	install -Dm644 data/$(APP_ID).metainfo.xml $(DESTDIR)$(METAINFODIR)/$(APP_ID).metainfo.xml
