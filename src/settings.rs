@@ -19,6 +19,7 @@ pub enum AudioSource {
     #[default]
     Microphone,
     System,
+    None,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -147,6 +148,18 @@ mod tests {
         assert_eq!(parsed.language, Language::Ru);
         assert_eq!(parsed.quality, VideoQuality::Economy);
         assert_eq!(parsed.save_folder.as_deref(), Some("/home/user/Records"));
+    }
+
+    #[test]
+    fn no_audio_roundtrip() {
+        let settings = Settings {
+            audio_source: AudioSource::None,
+            ..Default::default()
+        };
+        let text = toml::to_string(&settings).unwrap();
+        assert!(text.contains("audio_source = \"none\""), "{text}");
+        let parsed: Settings = toml::from_str(&text).unwrap();
+        assert_eq!(parsed.audio_source, AudioSource::None);
     }
 
     #[test]

@@ -8,16 +8,18 @@ use gtk::gio;
 use gtk::glib;
 use gtk::glib::variant::ToVariant;
 
+use crate::cli::{Cli, Command, RunOptions};
 use crate::events::{AppEvent, CaptureInfo};
-use crate::i18n::{ensure_user_locales, I18n, Lang};
+use crate::i18n::{I18n, Lang, ensure_user_locales};
 use crate::indicator::Indicator;
+use crate::logging;
 use crate::paths;
 use crate::portal::AsyncService;
 use crate::recorder::{Recorder, RecorderConfig};
 use crate::region;
-use crate::settings::{Appearance, AudioSource, CaptureMode, Settings, VideoQuality};
+use crate::settings::{Appearance, AudioSource, CaptureMode, Language, Settings, VideoQuality};
 use crate::tray::{self, TrayLabels};
-use crate::utils::{crop_for_selection, format_elapsed, Crop, Rect};
+use crate::utils::{Crop, Rect, crop_for_selection, format_elapsed};
 
 pub const APP_ID: &str = "io.github.recordscreen.RecordScreen";
 
@@ -56,6 +58,7 @@ pub struct MainWindow {
     hint_label: gtk::Label,
 
     settings: RefCell<Settings>,
+    run: RefCell<RunOptions>,
     i18n: RefCell<I18n>,
     state: Cell<UiState>,
     updating: Cell<bool>,
@@ -87,9 +90,14 @@ fn recordings_dir_for(settings: &Settings, lang: Lang) -> std::path::PathBuf {
 }
 
 impl MainWindow {
-    pub fn new(app: &adw::Application) -> Rc<Self> {
+    pub fn new(app: &adw::Application, options: RunOptions) -> Rc<Self> {
         let settings = Settings::load();
-        let i18n = I18n::load(settings.language);
+        let language = options.language.unwrap_or(settings.language);
+        let i18n = I18n::load(language);
+        let initial_dir = options
+            .output
+            .clone()
+            .unwrap_or_else(|| recordings_dir_for(&settings, i18n.lang()));
         let (event_tx, event_rx) = mpsc::channel();
 
         let window = adw::ApplicationWindow::builder()
@@ -117,7 +125,9 @@ impl MainWindow {
         capture_row.add_prefix(&gtk::Image::from_icon_name("video-display-symbolic"));
 
         let audio_row = adw::ComboRow::new();
-        audio_row.add_prefix(&gtk::Image::from_icon_name("audio-input-microphone-symbolic"));
+        audio_row.add_prefix(&gtk::Image::from_icon_name(
+            "audio-input-microphone-symbolic",
+        ));
 
         let quality_row = adw::ComboRow::new();
         quality_row.add_prefix(&gtk::Image::from_icon_name("video-x-generic-symbolic"));
@@ -184,10 +194,7 @@ impl MainWindow {
 
         let settings_group_files = adw::PreferencesGroup::new();
         let settings_save_row = adw::ActionRow::new();
-        settings_save_row.set_subtitle(&paths::display_path(&recordings_dir_for(
-            &settings,
-            i18n.lang(),
-        )));
+        settings_save_row.set_subtitle(&paths::display_path(&initial_dir));
         let settings_folder_button = gtk::Button::new();
         settings_folder_button.set_icon_name("folder-open-symbolic");
         settings_folder_button.add_css_class("flat");
@@ -199,8 +206,9 @@ impl MainWindow {
 
         let settings_group_interface = adw::PreferencesGroup::new();
         let settings_appearance_row = adw::ComboRow::new();
-        settings_appearance_row
-            .add_prefix(&gtk::Image::from_icon_name("applications-graphics-symbolic"));
+        settings_appearance_row.add_prefix(&gtk::Image::from_icon_name(
+            "applications-graphics-symbolic",
+        ));
         let settings_language_row = adw::ComboRow::new();
         settings_language_row.add_prefix(&gtk::Image::from_icon_name(
             "preferences-desktop-locale-symbolic",
@@ -217,7 +225,8 @@ impl MainWindow {
         window.add_action(&record_action);
         app.set_accels_for_action("win.record", &["<Control>r"]);
 
-        let deps_ok = gstreamer_ready();
+        let audio_enabled = options.audio.unwrap_or(settings.audio_source) != AudioSource::None;
+        let deps_ok = gstreamer_ready(audio_enabled);
         let service = AsyncService::new(event_tx.clone())
             .unwrap_or_else(|error| panic!("record-screen: {error}"));
         let tray_handle = tray::spawn(
@@ -248,6 +257,7 @@ impl MainWindow {
             record_label,
             hint_label,
             settings: RefCell::new(settings),
+            run: RefCell::new(options),
             i18n: RefCell::new(i18n),
             state: Cell::new(UiState::Idle),
             updating: Cell::new(false),
@@ -277,11 +287,92 @@ impl MainWindow {
     }
 
     pub fn present(&self) {
+        // An explicit presentation (tray menu, desktop launch, `record-screen`)
+        // ends the hidden mode, so later GUI recordings behave normally.
+        self.run.borrow_mut().hidden = false;
         self.window.present();
+    }
+
+    /// Reveal the window after a recording unless it was started with
+    /// `--hidden`; in that case the app stays in the tray.
+    fn reveal(&self) {
+        if !self.run.borrow().hidden {
+            self.window.present();
+        }
     }
 
     fn weak(&self) -> Weak<MainWindow> {
         self.self_weak.borrow().clone()
+    }
+
+    fn effective_capture_mode(&self) -> CaptureMode {
+        self.run
+            .borrow()
+            .mode
+            .unwrap_or(self.settings.borrow().capture_mode)
+    }
+
+    fn effective_audio_source(&self) -> AudioSource {
+        self.run
+            .borrow()
+            .audio
+            .unwrap_or(self.settings.borrow().audio_source)
+    }
+
+    fn effective_quality(&self) -> VideoQuality {
+        self.run
+            .borrow()
+            .quality
+            .unwrap_or(self.settings.borrow().quality)
+    }
+
+    fn effective_language(&self) -> Language {
+        self.run
+            .borrow()
+            .language
+            .unwrap_or(self.settings.borrow().language)
+    }
+
+    /// Apply options from a new command-line invocation. The overrides are
+    /// kept only for this run and are not written to `settings.toml`.
+    pub fn apply_run_options(&self, options: &RunOptions) {
+        let previous_language = self.effective_language();
+        *self.run.borrow_mut() = options.clone();
+        let language = self.effective_language();
+        if language != previous_language {
+            self.i18n.replace(I18n::load(language));
+            self.update_tray();
+        }
+        self.retranslate();
+        self.refresh_deps();
+    }
+
+    fn refresh_deps(&self) {
+        let audio = self.effective_audio_source() != AudioSource::None;
+        self.deps_ok.set(gstreamer_ready(audio));
+        self.update_state_ui();
+    }
+
+    fn schedule_start(&self) {
+        if self.state.get() != UiState::Idle {
+            return;
+        }
+        let weak = self.weak();
+        glib::timeout_add_seconds_local(1, move || {
+            if let Some(this) = weak.upgrade() {
+                this.start_recording();
+            }
+            glib::ControlFlow::Break
+        });
+    }
+
+    pub fn toggle_with_options(&self, options: RunOptions) {
+        if self.state.get() == UiState::Idle {
+            self.apply_run_options(&options);
+            self.start_recording();
+        } else {
+            self.stop_recording();
+        }
     }
 
     fn wire_actions(&self) {
@@ -358,6 +449,7 @@ impl MainWindow {
                         if this.updating.get() {
                             return;
                         }
+                        this.run.borrow_mut().mode = None;
                         this.settings.borrow_mut().capture_mode = match row.selected() {
                             1 => CaptureMode::Area,
                             _ => CaptureMode::Fullscreen,
@@ -376,11 +468,15 @@ impl MainWindow {
                         if this.updating.get() {
                             return;
                         }
+                        this.run.borrow_mut().audio = None;
                         this.settings.borrow_mut().audio_source = match row.selected() {
                             1 => AudioSource::System,
+                            2 => AudioSource::None,
                             _ => AudioSource::Microphone,
                         };
                         let _ = this.settings.borrow().save();
+                        this.refresh_deps();
+                        this.update_format_subtitle();
                     }
                 });
         }
@@ -393,6 +489,7 @@ impl MainWindow {
                         if this.updating.get() {
                             return;
                         }
+                        this.run.borrow_mut().quality = None;
                         this.settings.borrow_mut().quality = match row.selected() {
                             0 => VideoQuality::High,
                             2 => VideoQuality::Economy,
@@ -447,6 +544,7 @@ impl MainWindow {
     }
 
     fn change_language(&self, language: crate::settings::Language) {
+        self.run.borrow_mut().language = None;
         self.settings.borrow_mut().language = language;
         let _ = self.settings.borrow().save();
         self.i18n.replace(I18n::load(language));
@@ -514,17 +612,19 @@ impl MainWindow {
             self.toast(&self.i18n.borrow().t("no_gst"), 8);
             return;
         }
+        logging::log("starting the portal capture");
         self.set_state(UiState::WaitingPortal);
         self.service.start_capture();
     }
 
     fn on_portal_ready(&self, info: CaptureInfo) {
+        logging::log("portal stream is ready");
         if self.state.get() != UiState::WaitingPortal {
             return;
         }
         let position = info.position;
         let size = info.size;
-        let mode = self.settings.borrow().capture_mode;
+        let mode = self.effective_capture_mode();
         let monitor = monitor_for_capture(position, size);
         *self.recording_monitor.borrow_mut() = monitor.clone();
         *self.capture.borrow_mut() = Some(info);
@@ -568,7 +668,14 @@ impl MainWindow {
                 });
             } else {
                 self.cancel_selection(false);
-                self.toast(&self.i18n.borrow().t("portal_failed").replace("{error}", "no display"), 8);
+                self.toast(
+                    &self
+                        .i18n
+                        .borrow()
+                        .t("portal_failed")
+                        .replace("{error}", "no display"),
+                    8,
+                );
             }
         } else {
             self.start_pipeline(None);
@@ -584,13 +691,10 @@ impl MainWindow {
         };
 
         let stream_size = capture.size.or_else(|| {
-            self.recording_monitor
-                .borrow()
-                .as_ref()
-                .map(|monitor| {
-                    let geometry = monitor.geometry();
-                    (geometry.width() as u32, geometry.height() as u32)
-                })
+            self.recording_monitor.borrow().as_ref().map(|monitor| {
+                let geometry = monitor.geometry();
+                (geometry.width() as u32, geometry.height() as u32)
+            })
         });
         let Some(stream_size) = stream_size else {
             self.cancel_selection(false);
@@ -626,8 +730,8 @@ impl MainWindow {
 
         let config = RecorderConfig {
             capture,
-            audio_source: self.settings.borrow().audio_source,
-            quality: self.settings.borrow().quality,
+            audio_source: self.effective_audio_source(),
+            quality: self.effective_quality(),
             crop,
             stream_size,
             final_path: final_path.clone(),
@@ -649,6 +753,7 @@ impl MainWindow {
     }
 
     fn on_pipeline_playing(&self) {
+        logging::log("pipeline is playing");
         if self.state.get() != UiState::Starting {
             return;
         }
@@ -656,18 +761,13 @@ impl MainWindow {
         self.last_tick.set(0);
         let i18n = self.i18n.borrow().clone();
         let monitor = self.recording_monitor.borrow().clone();
-        let indicator = Indicator::show(
-            &self.app,
-            monitor.as_ref(),
-            &i18n,
-            self.event_tx.clone(),
-        );
+        let indicator = Indicator::show(&self.app, monitor.as_ref(), &i18n, self.event_tx.clone());
         *self.indicator.borrow_mut() = Some(indicator);
         self.update_tray();
         self.settings_window.set_visible(false);
         self.window.set_visible(false);
 
-        if let Some(seconds) = auto_record_seconds() {
+        if let Some(seconds) = self.run.borrow().duration {
             let weak = self.weak();
             glib::timeout_add_seconds_local(seconds.min(u32::MAX as u64) as u32, move || {
                 if let Some(this) = weak.upgrade() {
@@ -702,12 +802,13 @@ impl MainWindow {
     }
 
     fn stop_recording(&self) {
+        logging::log(format!("stop requested in state {:?}", self.state.get()));
         match self.state.get() {
             UiState::WaitingPortal => {
                 self.service.close_capture();
                 *self.capture.borrow_mut() = None;
                 self.set_state(UiState::Idle);
-                self.window.present();
+                self.reveal();
             }
             UiState::SelectingArea => {
                 self.cancel_selection(true);
@@ -737,9 +838,7 @@ impl MainWindow {
         let weak = self.weak();
         let timeout = glib::timeout_add_seconds_local(20, move || {
             if let Some(this) = weak.upgrade() {
-                if this.state.get() == UiState::Stopping
-                    && this.recorder.borrow().is_some()
-                {
+                if this.state.get() == UiState::Stopping && this.recorder.borrow().is_some() {
                     this.on_pipeline_error("timed out while finalizing the MP4 file".to_string());
                 }
             }
@@ -756,7 +855,11 @@ impl MainWindow {
             return;
         }
         self.remove_stop_timeout();
-        let result = self.recorder.borrow_mut().take().map(|recorder| recorder.finish());
+        let result = self
+            .recorder
+            .borrow_mut()
+            .take()
+            .map(|recorder| recorder.finish());
         self.close_capture();
         self.stop_indicator();
         self.set_state(UiState::Idle);
@@ -769,19 +872,16 @@ impl MainWindow {
                     .file_name()
                     .map(|name| name.to_string_lossy().into_owned())
                     .unwrap_or_else(|| path.display().to_string());
-                self.window.present();
+                self.reveal();
                 self.toast(
-                    &self
-                        .i18n
-                        .borrow()
-                        .tf("saved_toast", &[("filename", name)]),
+                    &self.i18n.borrow().tf("saved_toast", &[("filename", name)]),
                     6,
                 );
                 self.notify_saved(&path);
             }
             Some((path, error)) => {
                 *self.recording_path.borrow_mut() = None;
-                self.window.present();
+                self.reveal();
                 let text = match (path, error) {
                     (Some(path), _) => self
                         .i18n
@@ -803,13 +903,17 @@ impl MainWindow {
 
     fn on_pipeline_error(&self, error: String) {
         self.remove_stop_timeout();
-        let result = self.recorder.borrow_mut().take().map(|recorder| recorder.finish());
+        let result = self
+            .recorder
+            .borrow_mut()
+            .take()
+            .map(|recorder| recorder.finish());
         self.close_capture();
         self.stop_indicator();
         self.set_state(UiState::Idle);
         self.recording_monitor.borrow_mut().take();
         *self.recording_path.borrow_mut() = None;
-        self.window.present();
+        self.reveal();
 
         let text = match result {
             Some((Some(path), _)) => self
@@ -832,7 +936,7 @@ impl MainWindow {
         self.set_state(UiState::Idle);
         self.recording_monitor.borrow_mut().take();
         *self.recording_path.borrow_mut() = None;
-        self.window.present();
+        self.reveal();
         if let Some(error) = error {
             let text = self
                 .i18n
@@ -854,7 +958,7 @@ impl MainWindow {
         self.service.close_capture();
         *self.capture.borrow_mut() = None;
         self.set_state(UiState::Idle);
-        self.window.present();
+        self.reveal();
         if cancelled {
             let text = self.i18n.borrow().t("portal_cancelled");
             self.toast(&text, 4);
@@ -862,11 +966,15 @@ impl MainWindow {
     }
 
     fn on_portal_failed(&self, message: String, cancelled: bool) {
+        logging::log(format!(
+            "portal failed: {message} (cancelled={cancelled}, state={:?})",
+            self.state.get()
+        ));
         if self.state.get() != UiState::WaitingPortal {
             return;
         }
         self.set_state(UiState::Idle);
-        self.window.present();
+        self.reveal();
         let text = if cancelled {
             self.i18n.borrow().t("portal_cancelled")
         } else {
@@ -896,6 +1004,7 @@ impl MainWindow {
     }
 
     fn set_state(&self, state: UiState) {
+        logging::log(format!("state: {:?} -> {state:?}", self.state.get()));
         self.state.set(state);
         self.update_state_ui();
     }
@@ -906,23 +1015,20 @@ impl MainWindow {
         let (label, hint) = match state {
             UiState::Idle => (
                 i18n.t("record"),
-                if self.settings.borrow().capture_mode == CaptureMode::Area {
+                if self.effective_capture_mode() == CaptureMode::Area {
                     i18n.t("record_hint_area")
                 } else {
                     i18n.t("record_hint")
                 },
             ),
-            UiState::WaitingPortal => (
-                i18n.t("waiting_for_screen"),
-                i18n.t("record_hint"),
-            ),
-            UiState::SelectingArea => (
-                i18n.t("waiting_for_area"),
-                i18n.t("record_hint_area"),
-            ),
+            UiState::WaitingPortal => (i18n.t("waiting_for_screen"), i18n.t("record_hint")),
+            UiState::SelectingArea => (i18n.t("waiting_for_area"), i18n.t("record_hint_area")),
             UiState::Starting => (i18n.t("starting"), i18n.t("saved_folder_hint")),
             UiState::Recording => (
-                i18n.tf("tray_recording", &[("time", format_elapsed(self.last_tick.get()))]),
+                i18n.tf(
+                    "tray_recording",
+                    &[("time", format_elapsed(self.last_tick.get()))],
+                ),
                 i18n.t("saved_folder_hint"),
             ),
             UiState::Stopping => (i18n.t("stop_recording"), i18n.t("saved_folder_hint")),
@@ -960,9 +1066,14 @@ impl MainWindow {
 
     fn update_format_subtitle(&self) {
         let i18n = self.i18n.borrow();
-        let bitrate = (self.settings.borrow().quality.bitrate() / 1000).to_string();
+        let bitrate = (self.effective_quality().bitrate() / 1000).to_string();
+        let key = if self.effective_audio_source() == AudioSource::None {
+            "format_value_no_audio"
+        } else {
+            "format_value"
+        };
         self.format_row
-            .set_subtitle(&i18n.tf("format_value", &[("bitrate", bitrate)]));
+            .set_subtitle(&i18n.tf(key, &[("bitrate", bitrate)]));
     }
 
     fn retranslate(&self) {
@@ -987,14 +1098,19 @@ impl MainWindow {
             .set_tooltip_text(Some(&i18n.t("choose_folder")));
         self.settings_group_interface
             .set_title(&glib::markup_escape_text(&i18n.t("group_interface")));
-        self.settings_appearance_row.set_title(&i18n.t("appearance"));
+        self.settings_appearance_row
+            .set_title(&i18n.t("appearance"));
         self.settings_language_row.set_title(&i18n.t("language"));
 
         let capture_labels = [
             i18n.t("capture_mode_fullscreen"),
             i18n.t("capture_mode_area"),
         ];
-        let audio_labels = [i18n.t("audio_microphone"), i18n.t("audio_system")];
+        let audio_labels = [
+            i18n.t("audio_microphone"),
+            i18n.t("audio_system"),
+            i18n.t("audio_none"),
+        ];
         let quality_labels = [
             i18n.t("quality_high"),
             i18n.t("quality_standard"),
@@ -1015,15 +1131,16 @@ impl MainWindow {
             i18n.t("language_german"),
         ];
 
-        let capture_index = match self.settings.borrow().capture_mode {
+        let capture_index = match self.effective_capture_mode() {
             CaptureMode::Fullscreen => 0,
             CaptureMode::Area => 1,
         };
-        let audio_index = match self.settings.borrow().audio_source {
+        let audio_index = match self.effective_audio_source() {
             AudioSource::Microphone => 0,
             AudioSource::System => 1,
+            AudioSource::None => 2,
         };
-        let quality_index = match self.settings.borrow().quality {
+        let quality_index = match self.effective_quality() {
             VideoQuality::High => 0,
             VideoQuality::Standard => 1,
             VideoQuality::Economy => 2,
@@ -1033,11 +1150,14 @@ impl MainWindow {
             Appearance::Light => 1,
             Appearance::Dark => 2,
         };
-        let language_index = I18n::language_index(self.settings.borrow().language);
+        let language_index = I18n::language_index(self.effective_language());
 
         apply_combo(
             &self.capture_row,
-            &capture_labels.iter().map(String::as_str).collect::<Vec<_>>(),
+            &capture_labels
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>(),
             capture_index,
         );
         apply_combo(
@@ -1094,8 +1214,7 @@ impl MainWindow {
         menu.append(Some(&i18n.t("about")), Some("win.about"));
         menu.append(Some(&i18n.t("quit")), Some("win.quit"));
         self.menu_button.set_menu_model(Some(&menu));
-        self.menu_button
-            .set_tooltip_text(Some(&i18n.t("menu")));
+        self.menu_button.set_tooltip_text(Some(&i18n.t("menu")));
     }
 
     fn apply_appearance(&self) {
@@ -1108,6 +1227,9 @@ impl MainWindow {
     }
 
     fn recordings_dir(&self) -> std::path::PathBuf {
+        if let Some(output) = self.run.borrow().output.as_ref() {
+            return output.clone();
+        }
         recordings_dir_for(&self.settings.borrow(), self.i18n.borrow().lang())
     }
 
@@ -1134,8 +1256,8 @@ impl MainWindow {
                 let Some(this) = weak.upgrade() else {
                     return;
                 };
-                this.settings.borrow_mut().save_folder =
-                    Some(path.to_string_lossy().to_string());
+                this.run.borrow_mut().output = None;
+                this.settings.borrow_mut().save_folder = Some(path.to_string_lossy().to_string());
                 if let Err(error) = this.settings.borrow().save() {
                     let text = this
                         .i18n
@@ -1166,10 +1288,9 @@ impl MainWindow {
             return;
         }
         let uri = gio::File::for_path(&dir).uri();
-        if let Err(error) = gio::AppInfo::launch_default_for_uri(
-            &uri,
-            None::<&gio::AppLaunchContext>,
-        ) {
+        if let Err(error) =
+            gio::AppInfo::launch_default_for_uri(&uri, None::<&gio::AppLaunchContext>)
+        {
             self.toast(&error.to_string(), 8);
         }
     }
@@ -1178,10 +1299,7 @@ impl MainWindow {
         match ensure_user_locales() {
             Ok(dir) => {
                 let uri = gio::File::for_path(&dir).uri();
-                let _ = gio::AppInfo::launch_default_for_uri(
-                    &uri,
-                    None::<&gio::AppLaunchContext>,
-                );
+                let _ = gio::AppInfo::launch_default_for_uri(&uri, None::<&gio::AppLaunchContext>);
                 let text = self
                     .i18n
                     .borrow()
@@ -1193,7 +1311,7 @@ impl MainWindow {
     }
 
     fn reload_translations(&self) {
-        let language = self.settings.borrow().language;
+        let language = self.effective_language();
         self.i18n.replace(I18n::load(language));
         self.retranslate();
         self.update_tray();
@@ -1335,60 +1453,105 @@ fn monitor_for_capture(
     first
 }
 
-fn gstreamer_ready() -> bool {
-    [
+fn gstreamer_ready(audio: bool) -> bool {
+    let video = [
         "pipewiresrc",
-        "pulsesrc",
         "videoconvert",
         "videoscale",
         "videocrop",
         "videorate",
         "x264enc",
         "h264parse",
-        "voaacenc",
-        "aacparse",
         "mp4mux",
         "filesink",
         "pngenc",
     ]
     .iter()
-    .all(|name| gst::ElementFactory::find(name).is_some())
+    .all(|name| gst::ElementFactory::find(name).is_some());
+    let audio = !audio
+        || ["pulsesrc", "voaacenc", "aacparse"]
+            .iter()
+            .all(|name| gst::ElementFactory::find(name).is_some());
+    video && audio
 }
-
 
 thread_local! {
     static MAIN_WINDOW: RefCell<Option<Rc<MainWindow>>> = const { RefCell::new(None) };
+    static PENDING_OPTIONS: RefCell<Option<RunOptions>> = const { RefCell::new(None) };
 }
 
-thread_local! {
-    static AUTO_RECORD_SECONDS: Cell<Option<u64>> = const { Cell::new(None) };
+fn current_window() -> Option<Rc<MainWindow>> {
+    MAIN_WINDOW.with(|slot| slot.borrow().clone())
 }
 
-pub fn set_auto_record_seconds(seconds: u64) {
-    AUTO_RECORD_SECONDS.with(|slot| slot.set(Some(seconds)));
+fn request_command(app: &adw::Application, options: RunOptions) {
+    PENDING_OPTIONS.with(|slot| *slot.borrow_mut() = Some(options));
+    app.activate();
 }
 
-fn auto_record_seconds() -> Option<u64> {
-    AUTO_RECORD_SECONDS.with(|slot| slot.get())
-}
-
+/// Entry point for the GApplication `activate` signal. Consumes the options
+/// left by a command-line invocation, if any.
 pub fn show_main_window(app: &adw::Application) {
-    MAIN_WINDOW.with(|slot| {
-        if let Some(window) = slot.borrow().as_ref() {
+    let options = PENDING_OPTIONS
+        .with(|slot| slot.borrow_mut().take())
+        .unwrap_or_default();
+    ensure_main_window(app, options);
+}
+
+fn ensure_main_window(app: &adw::Application, options: RunOptions) {
+    if let Some(window) = current_window() {
+        window.apply_run_options(&options);
+        if !options.hidden {
             window.present();
-            return;
         }
-        let window = MainWindow::new(app);
+        if options.command == Command::Start {
+            window.schedule_start();
+        }
+        return;
+    }
+
+    let window = MainWindow::new(app, options.clone());
+    if !options.hidden {
         window.present();
-        *slot.borrow_mut() = Some(window.clone());
-        if auto_record_seconds().is_some() {
-            let weak = window.weak();
-            glib::timeout_add_seconds_local(1, move || {
-                if let Some(this) = weak.upgrade() {
-                    this.start_recording();
+    }
+    MAIN_WINDOW.with(|slot| *slot.borrow_mut() = Some(window.clone()));
+    if options.command == Command::Start {
+        window.schedule_start();
+    }
+}
+
+/// Handle an invocation forwarded by GApplication. This runs in the primary
+/// instance, so `--start`, `--stop` and `--toggle` also work when the window is
+/// already hidden in the tray.
+pub fn dispatch_command_line(
+    app: &adw::Application,
+    command_line: &gio::ApplicationCommandLine,
+    cli: Cli,
+) -> glib::ExitCode {
+    let options = cli.run_options();
+    match options.command {
+        Command::Stop => {
+            if let Some(window) = current_window() {
+                window.stop_recording();
+            } else {
+                eprintln!("record-screen: no recording is running");
+                if !command_line.is_remote() {
+                    app.quit();
                 }
-                glib::ControlFlow::Break
-            });
+            }
+            glib::ExitCode::SUCCESS
         }
-    });
+        Command::Toggle => {
+            if let Some(window) = current_window() {
+                window.toggle_with_options(options);
+            } else {
+                request_command(app, options);
+            }
+            glib::ExitCode::SUCCESS
+        }
+        Command::Start | Command::Show => {
+            request_command(app, options);
+            glib::ExitCode::SUCCESS
+        }
+    }
 }

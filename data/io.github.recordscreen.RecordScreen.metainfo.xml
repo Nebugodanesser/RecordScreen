@@ -9,14 +9,18 @@
   <summary xml:lang="ru">Запись экрана со звуком</summary>
   <description>
     <p>
-      A small GNOME screen recorder with microphone or system audio, full screen or
-      selected area capture, MP4 output, a recording indicator and an optional tray icon.
+      A small GNOME screen recorder with microphone, system audio or no audio, full
+      screen or selected area capture, MP4 output, a recording indicator, an optional
+      tray icon and a command-line interface.
     </p>
     <p xml:lang="ru">
-      Небольшая программа записи экрана для GNOME: микрофон или звук системы, запись всего
-      экрана или выбранной области, сохранение в MP4, индикатор записи и значок в трее.
+      Небольшая программа записи экрана для GNOME: микрофон, звук системы или запись без
+      звука, весь экран или выбранная область, сохранение в MP4, индикатор записи, значок
+      в трее и интерфейс командной строки.
     </p>
   </description>
+  <url type="homepage">https://github.com/Nebugodanesser/RecordScreen</url>
+  <url type="bugtracker">https://github.com/Nebugodanesser/RecordScreen/issues</url>
   <launchable type="desktop-id">io.github.recordscreen.RecordScreen.desktop</launchable>
   <provides>
     <binary>record-screen</binary>
@@ -30,4 +34,12 @@
     <name>Record Screen contributors</name>
   </developer>
   <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="1.1.0" date="2026-12-02" type="stable">
+      <description>
+        <p>Added a command-line interface, a no-audio mode and a dependency check.</p>
+      </description>
+    </release>
+    <release version="1.0.0" date="2026-12-02" type="stable"/>
+  </releases>
 </component>

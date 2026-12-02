@@ -135,7 +135,6 @@ impl Recorder {
             Err(error) => (None, Some(format!("recording file is missing: {error}"))),
         }
     }
-
 }
 
 fn build_pipeline(config: &RecorderConfig<'_>) -> Result<gst::Pipeline, String> {
@@ -190,9 +189,7 @@ fn build_pipeline(config: &RecorderConfig<'_>) -> Result<gst::Pipeline, String> 
     let encoder = gst::ElementFactory::make("x264enc")
         .build()
         .map_err(|error| {
-            format!(
-                "x264enc is unavailable ({error}). Install gstreamer1.0-plugins-ugly."
-            )
+            format!("x264enc is unavailable ({error}). Install gstreamer1.0-plugins-ugly.")
         })?;
     encoder.set_property("bitrate", config.quality.bitrate());
     encoder.set_property("key-int-max", 60u32);
@@ -204,28 +201,11 @@ fn build_pipeline(config: &RecorderConfig<'_>) -> Result<gst::Pipeline, String> 
     let h264parse = make("h264parse")?;
     let video_out_queue = make("queue")?;
 
-    let audio_source = make("pulsesrc")?;
-    audio_source.set_property("client-name", "Record Screen");
-    if config.audio_source == AudioSource::System {
-        audio_source.set_property("device", "@DEFAULT_MONITOR@");
-    }
-
-    let audio_queue = make("queue")?;
-    let audio_convert = make("audioconvert")?;
-    let audio_resample = make("audioresample")?;
-    let audio_caps = gst::Caps::builder("audio/x-raw")
-        .field("format", "S16LE")
-        .field("rate", 48_000i32)
-        .field("channels", 2i32)
-        .build();
-    let audio_filter = gst::ElementFactory::make("capsfilter")
-        .property("caps", &audio_caps)
-        .build()
-        .map_err(element_error("capsfilter"))?;
-    let audio_encoder = make("voaacenc")?;
-    audio_encoder.set_property("bitrate", 160_000i32);
-    let aacparse = make("aacparse")?;
-    let audio_out_queue = make("queue")?;
+    let audio = if config.audio_source == AudioSource::None {
+        None
+    } else {
+        Some(build_audio_branch(config.audio_source)?)
+    };
 
     let mux = make("mp4mux")?;
     mux.set_property("name", "mux");
@@ -237,30 +217,35 @@ fn build_pipeline(config: &RecorderConfig<'_>) -> Result<gst::Pipeline, String> 
         .build()
         .map_err(element_error("filesink"))?;
 
+    let mut elements: Vec<&gst::Element> = vec![
+        &source,
+        &video_queue,
+        &convert,
+        &scale,
+        &size_filter,
+        &crop,
+        &rate,
+        &frame_filter,
+        &encoder,
+        &h264parse,
+        &video_out_queue,
+        &mux,
+        &filesink,
+    ];
+    if let Some(audio) = &audio {
+        elements.extend([
+            &audio.source,
+            &audio.queue,
+            &audio.convert,
+            &audio.resample,
+            &audio.filter,
+            &audio.encoder,
+            &audio.parse,
+            &audio.out_queue,
+        ]);
+    }
     pipeline
-        .add_many([
-            &source,
-            &video_queue,
-            &convert,
-            &scale,
-            &size_filter,
-            &crop,
-            &rate,
-            &frame_filter,
-            &encoder,
-            &h264parse,
-            &video_out_queue,
-            &audio_source,
-            &audio_queue,
-            &audio_convert,
-            &audio_resample,
-            &audio_filter,
-            &audio_encoder,
-            &aacparse,
-            &audio_out_queue,
-            &mux,
-            &filesink,
-        ])
+        .add_many(&elements)
         .map_err(|error| format!("cannot assemble pipeline: {error}"))?;
 
     gst::Element::link_many([
@@ -278,17 +263,19 @@ fn build_pipeline(config: &RecorderConfig<'_>) -> Result<gst::Pipeline, String> 
     ])
     .map_err(|error| format!("cannot link video pipeline: {error}"))?;
 
-    gst::Element::link_many([
-        &audio_source,
-        &audio_queue,
-        &audio_convert,
-        &audio_resample,
-        &audio_filter,
-        &audio_encoder,
-        &aacparse,
-        &audio_out_queue,
-    ])
-    .map_err(|error| format!("cannot link audio pipeline: {error}"))?;
+    if let Some(audio) = &audio {
+        gst::Element::link_many([
+            &audio.source,
+            &audio.queue,
+            &audio.convert,
+            &audio.resample,
+            &audio.filter,
+            &audio.encoder,
+            &audio.parse,
+            &audio.out_queue,
+        ])
+        .map_err(|error| format!("cannot link audio pipeline: {error}"))?;
+    }
 
     gst::Element::link_many([&mux, &filesink])
         .map_err(|error| format!("cannot link MP4 writer: {error}"))?;
@@ -303,17 +290,67 @@ fn build_pipeline(config: &RecorderConfig<'_>) -> Result<gst::Pipeline, String> 
         return Err(format!("cannot link video encoder to MP4 muxer: {error:?}"));
     }
 
-    let audio_pad = mux
-        .request_pad_simple("audio_0")
-        .ok_or_else(|| "MP4 muxer rejected the audio pad".to_string())?;
-    let audio_src = audio_out_queue
-        .static_pad("src")
-        .ok_or_else(|| "audio queue has no source pad".to_string())?;
-    if let Err(error) = audio_src.link(&audio_pad) {
-        return Err(format!("cannot link audio encoder to MP4 muxer: {error:?}"));
+    if let Some(audio) = &audio {
+        let audio_pad = mux
+            .request_pad_simple("audio_0")
+            .ok_or_else(|| "MP4 muxer rejected the audio pad".to_string())?;
+        let audio_src = audio
+            .out_queue
+            .static_pad("src")
+            .ok_or_else(|| "audio queue has no source pad".to_string())?;
+        if let Err(error) = audio_src.link(&audio_pad) {
+            return Err(format!("cannot link audio encoder to MP4 muxer: {error:?}"));
+        }
     }
 
     Ok(pipeline)
+}
+
+struct AudioBranch {
+    source: gst::Element,
+    queue: gst::Element,
+    convert: gst::Element,
+    resample: gst::Element,
+    filter: gst::Element,
+    encoder: gst::Element,
+    parse: gst::Element,
+    out_queue: gst::Element,
+}
+
+fn build_audio_branch(audio_source: AudioSource) -> Result<AudioBranch, String> {
+    let source = make("pulsesrc")?;
+    source.set_property("client-name", "Record Screen");
+    if audio_source == AudioSource::System {
+        source.set_property("device", "@DEFAULT_MONITOR@");
+    }
+
+    let queue = make("queue")?;
+    let convert = make("audioconvert")?;
+    let resample = make("audioresample")?;
+    let caps = gst::Caps::builder("audio/x-raw")
+        .field("format", "S16LE")
+        .field("rate", 48_000i32)
+        .field("channels", 2i32)
+        .build();
+    let filter = gst::ElementFactory::make("capsfilter")
+        .property("caps", &caps)
+        .build()
+        .map_err(element_error("capsfilter"))?;
+    let encoder = make("voaacenc")?;
+    encoder.set_property("bitrate", 160_000i32);
+    let parse = make("aacparse")?;
+    let out_queue = make("queue")?;
+
+    Ok(AudioBranch {
+        source,
+        queue,
+        convert,
+        resample,
+        filter,
+        encoder,
+        parse,
+        out_queue,
+    })
 }
 
 fn make(name: &str) -> Result<gst::Element, String> {

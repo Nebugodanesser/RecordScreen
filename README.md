@@ -12,7 +12,7 @@ save the result as an MP4 file.
 ## Features
 
 - Full screen or rectangular area capture.
-- Microphone or system audio (PipeWire/PulseAudio monitor source).
+- Microphone, system audio (PipeWire/PulseAudio monitor source) or no audio.
 - MP4 output: H.264 + AAC, 30 fps. Quality presets: high (12 Mbps), standard
   (8 Mbps) and economy (4 Mbps).
 - Compact main window with a separate **Settings** window for the save folder,
@@ -25,6 +25,8 @@ save the result as an MP4 file.
 - Six interface languages: English, Russian, Simplified Chinese, Spanish, French
   and German. Translations can be edited without rebuilding the app.
 - Settings are stored in `~/.config/record-screen/settings.toml`.
+- Full command-line interface for scripting, including start, stop, toggle and a
+  dependency check.
 
 ## Screenshots
 
@@ -109,8 +111,8 @@ After installation, start **Record Screen** from the application menu.
 ## Usage
 
 1. Choose the capture mode: **Full screen** or **Selected area**.
-2. Choose the audio source (**Microphone** or **System output**) and the video
-   quality.
+2. Choose the audio source (**Microphone**, **System output** or **No audio**)
+   and the video quality.
 3. Open **Settings** from the main menu to change the save folder, theme or
    language. The folder button opens a native folder chooser.
 4. Press the red **Start recording** button, or `Ctrl+R`.
@@ -127,6 +129,52 @@ After installation, start **Record Screen** from the application menu.
 
 If recording stops with an error, the already captured part is kept as a partial
 MP4 file.
+
+## Command line
+
+The same binary can be driven from a terminal, a script or a keyboard shortcut.
+The first invocation starts the application; later invocations talk to the
+running instance, so `--stop` and `--toggle` work even when the window is hidden
+in the tray.
+
+```bash
+record-screen                 # show the main window
+record-screen --start         # start recording
+record-screen --stop          # stop the current recording
+record-screen --toggle        # start when idle, stop when recording
+```
+
+Options that affect a recording can be combined with `--start` or `--toggle`:
+
+| Option | Description |
+| --- | --- |
+| `-d`, `--duration SECONDS` | Stop automatically after the given time |
+| `-m`, `--mode MODE` | `fullscreen` or `area` |
+| `-a`, `--audio SOURCE` | `microphone`, `system` or `none` |
+| `-q`, `--quality QUALITY` | `high`, `standard` or `economy` |
+| `-o`, `--output DIR` | Save the recording in `DIR` |
+| `--language CODE` | `system`, `en`, `ru`, `zh_CN`, `es_ES`, `fr_FR` or `de_DE` |
+| `--hidden` | Do not show the main window; stay in the tray |
+| `-v`, `--verbose` | Print diagnostics to stderr |
+
+These options apply to the current invocation only. They do not change
+`settings.toml`, and changing the same setting in the GUI clears the override.
+
+Examples:
+
+```bash
+record-screen --start --mode area --duration 60
+record-screen --start --audio none --quality high -o ~/Videos/Demos
+record-screen --toggle --language en
+record-screen --check
+```
+
+`--check` prints the GTK, libadwaita and GStreamer versions, the available
+GStreamer elements, the desktop portal, the PipeWire/PulseAudio sockets and the
+configuration paths, then exits. It is safe to run over SSH without a display.
+The exit status is `0` when everything required is present.
+
+Run `record-screen --help` for the complete list.
 
 ## Save location
 
@@ -184,7 +232,13 @@ Start a timed recording for testing (the portal dialog still needs a screen
 selection):
 
 ```bash
-cargo run -- --record-seconds 15
+cargo run -- --start --duration 15
+```
+
+Check the environment and dependencies:
+
+```bash
+cargo run -- --check
 ```
 
 ### Debian package

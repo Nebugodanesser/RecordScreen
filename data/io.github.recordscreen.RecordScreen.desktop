@@ -1,8 +1,8 @@
 [Desktop Entry]
 Name=Record Screen
 GenericName=Screen Recorder
-Comment=Record your screen with microphone or system audio
-Comment[ru]=Запись экрана с микрофоном или звуком системы
+Comment=Record your screen with microphone, system audio or no audio
+Comment[ru]=Запись экрана с микрофоном, звуком системы или без звука
 Exec=record-screen
 TryExec=record-screen
 Icon=io.github.recordscreen.RecordScreen

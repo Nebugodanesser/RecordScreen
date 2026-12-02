@@ -55,10 +55,7 @@ impl AsyncService {
         self.runtime.spawn(async move {
             match open_capture().await {
                 Ok((session, info)) => {
-                    if event_tx
-                        .send(AppEvent::PortalReady(info))
-                        .is_err()
-                    {
+                    if event_tx.send(AppEvent::PortalReady(info)).is_err() {
                         let _ = session.close().await;
                         return;
                     }
@@ -96,18 +93,27 @@ fn is_cancelled(error: &ashpd::Error) -> bool {
     )
 }
 
-async fn open_capture() -> Result<(ashpd::desktop::Session<Screencast>, CaptureInfo), ashpd::Error> {
+async fn open_capture() -> Result<(ashpd::desktop::Session<Screencast>, CaptureInfo), ashpd::Error>
+{
     let screencast = Screencast::new().await?;
-    let session = screencast
-        .create_session(Default::default())
-        .await?;
+    let session = screencast.create_session(Default::default()).await?;
 
-    let select = SelectSourcesOptions::default()
+    // Only request the embedded cursor when the backend advertises it. Some
+    // portal versions report an empty `AvailableCursorModes` set and reject the
+    // whole request if a mode is requested anyway.
+    let mut select = SelectSourcesOptions::default()
         .set_sources(SourceType::MONITOR)
         .set_multiple(false)
-        .set_cursor_mode(CursorMode::EMBEDDED)
         .set_persist_mode(PersistMode::DoNot);
-    screencast.select_sources(&session, select).await?.response()?;
+    if let Ok(modes) = screencast.available_cursor_modes().await {
+        if modes.contains(CursorMode::EMBEDDED) {
+            select = select.set_cursor_mode(CursorMode::EMBEDDED);
+        }
+    }
+    screencast
+        .select_sources(&session, select)
+        .await?
+        .response()?;
 
     let streams = screencast
         .start(&session, None, StartCastOptions::default())
@@ -133,9 +139,9 @@ async fn open_capture() -> Result<(ashpd::desktop::Session<Screencast>, CaptureI
         .open_pipe_wire_remote(&session, Default::default())
         .await?;
 
-    eprintln!(
-        "record-screen: portal stream node={node_id} position={position:?} size={size:?}"
-    );
+    crate::logging::log(format!(
+        "portal stream node={node_id} position={position:?} size={size:?}"
+    ));
 
     Ok((
         session,

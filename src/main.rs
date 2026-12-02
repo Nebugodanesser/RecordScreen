@@ -1,7 +1,10 @@
+mod cli;
+mod diagnostics;
 mod events;
 mod i18n;
 mod indicator;
 mod layer_shell;
+mod logging;
 mod paths;
 mod portal;
 mod preview;
@@ -13,6 +16,7 @@ mod tray;
 mod utils;
 mod window;
 
+use clap::Parser;
 use gtk::prelude::*;
 
 use crate::window::APP_ID;
@@ -22,24 +26,32 @@ const CSS_RESOURCE_PATH: &str = "/io/github/recordscreen/RecordScreen/css/style.
 
 fn main() -> glib::ExitCode {
     let args: Vec<String> = std::env::args().collect();
-    if args.iter().any(|arg| arg == "--self-test") {
+    let cli = match cli::Cli::try_parse_from(&args) {
+        Ok(cli) => cli,
+        Err(error) => {
+            let code = error.exit_code();
+            let _ = error.print();
+            return glib::ExitCode::new(code as u8);
+        }
+    };
+
+    logging::set_verbose(cli.verbose);
+    logging::log(format!("arguments: {args:?}"));
+
+    if let Err(error) = cli.validate() {
+        eprintln!("record-screen: {error}");
+        return glib::ExitCode::FAILURE;
+    }
+
+    if cli.self_test {
         return run_self_test();
     }
-    // Unattended test helper: start recording immediately and stop after the
-    // given number of seconds. Handy for CI and for checking that the file
-    // duration matches the wall-clock time.
-    let mut app_args: Vec<String> = Vec::new();
-    if let Some(index) = args.iter().position(|arg| arg == "--record-seconds") {
-        if let Some(seconds) = args.get(index + 1).and_then(|value| value.parse::<u64>().ok()) {
-            window::set_auto_record_seconds(seconds);
-        }
-        for (position, arg) in args.iter().enumerate() {
-            if position != index && position != index + 1 {
-                app_args.push(arg.clone());
-            }
-        }
-    } else {
-        app_args = args.iter().map(Into::into).collect();
+    if cli.check {
+        return if diagnostics::run_check() {
+            glib::ExitCode::SUCCESS
+        } else {
+            glib::ExitCode::FAILURE
+        };
     }
 
     if let Err(error) = gst::init() {
@@ -60,6 +72,7 @@ fn main() -> glib::ExitCode {
 
     let app = adw::Application::builder()
         .application_id(APP_ID)
+        .flags(gio::ApplicationFlags::HANDLES_COMMAND_LINE)
         .build();
 
     app.connect_startup(|_| {
@@ -80,11 +93,39 @@ fn main() -> glib::ExitCode {
         );
     });
 
+    app.connect_command_line(|app, command_line| {
+        let remote_args: Vec<String> = command_line
+            .arguments()
+            .into_iter()
+            .map(|argument| argument.to_string_lossy().into_owned())
+            .collect();
+
+        let cli = match cli::Cli::try_parse_from(&remote_args) {
+            Ok(cli) => cli,
+            Err(error) => {
+                eprintln!("{error}");
+                command_line.set_exit_code(glib::ExitCode::new(2));
+                return glib::ExitCode::new(2);
+            }
+        };
+
+        logging::set_verbose(cli.verbose);
+        if let Err(error) = cli.validate() {
+            eprintln!("record-screen: {error}");
+            command_line.set_exit_code(glib::ExitCode::new(2));
+            return glib::ExitCode::new(2);
+        }
+
+        let status = window::dispatch_command_line(app, command_line, cli);
+        command_line.set_exit_code(status);
+        status
+    });
+
     app.connect_activate(|app| {
         window::show_main_window(app);
     });
 
-    app.run_with_args(&app_args)
+    app.run_with_args(&args)
 }
 
 fn run_self_test() -> glib::ExitCode {
