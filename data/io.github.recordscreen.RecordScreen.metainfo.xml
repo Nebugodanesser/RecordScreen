@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.recordscreen.RecordScreen</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Record Screen</name>
+  <name xml:lang="ru">Record Screen</name>
+  <summary>Record your screen with sound</summary>
+  <summary xml:lang="ru">Запись экрана со звуком</summary>
+  <description>
+    <p>
+      A small GNOME screen recorder with microphone or system audio, full screen or
+      selected area capture, MP4 output, a recording indicator and an optional tray icon.
+    </p>
+    <p xml:lang="ru">
+      Небольшая программа записи экрана для GNOME: микрофон или звук системы, запись всего
+      экрана или выбранной области, сохранение в MP4, индикатор записи и значок в трее.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.recordscreen.RecordScreen.desktop</launchable>
+  <provides>
+    <binary>record-screen</binary>
+  </provides>
+  <categories>
+    <category>AudioVideo</category>
+    <category>Recorder</category>
+    <category>GNOME</category>
+  </categories>
+  <developer id="io.github.recordscreen">
+    <name>Record Screen contributors</name>
+  </developer>
+  <content_rating type="oars-1.1"/>
+</component>

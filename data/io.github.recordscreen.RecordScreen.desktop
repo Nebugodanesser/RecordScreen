@@ -1,0 +1,16 @@
+[Desktop Entry]
+Name=Record Screen
+GenericName=Screen Recorder
+Comment=Record your screen with microphone or system audio
+Comment[ru]=Запись экрана с микрофоном или звуком системы
+Exec=record-screen
+TryExec=record-screen
+Icon=io.github.recordscreen.RecordScreen
+Terminal=false
+Type=Application
+Categories=AudioVideo;Recorder;GTK;GNOME;
+Keywords=screen;record;recording;capture;video;screencast;
+Keywords[ru]=экран;запись;записать;видео;захват;
+StartupNotify=true
+StartupWMClass=io.github.recordscreen.RecordScreen
+X-GNOME-UsesNotifications=true

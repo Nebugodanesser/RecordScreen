@@ -1,0 +1,48 @@
+[package]
+name = "record-screen"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.85"
+description = "GNOME screen recorder with microphone or system audio support"
+license = "MIT"
+authors = ["Nebügodanēssēr V <nebugodanesser@vk.com>"]
+repository = "https://github.com/Nebugodanesser/RecordScreen"
+
+[package.metadata.deb]
+maintainer = "Nebügodanēssēr V <nebugodanesser@vk.com>"
+copyright = "2026 Nebügodanēssēr V"
+license-file = ["LICENSE", "0"]
+extended-description = "A small GNOME screen recorder with microphone or system audio support, area selection and MP4 output."
+section = "video"
+priority = "optional"
+depends = "$auto, libgtk-4-1 (>= 4.22), libadwaita-1-0 (>= 1.9), gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-plugins-ugly, gstreamer1.0-pipewire, xdg-desktop-portal, xdg-desktop-portal-gnome, pipewire, pipewire-pulse"
+assets = [
+  ["target/release/record-screen", "usr/bin/", "755"],
+  ["data/io.github.recordscreen.RecordScreen.desktop", "usr/share/applications/", "644"],
+  ["data/io.github.recordscreen.RecordScreen.metainfo.xml", "usr/share/metainfo/", "644"],
+  ["assets/icons/scalable/apps/io.github.recordscreen.RecordScreen.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
+  ["assets/icons/scalable/status/record-screen-tray.svg", "usr/share/icons/hicolor/scalable/status/", "644"],
+  ["locales/en.toml", "usr/share/record-screen/locales/", "644"],
+  ["locales/ru.toml", "usr/share/record-screen/locales/", "644"],
+  ["locales/zh_CN.toml", "usr/share/record-screen/locales/", "644"],
+  ["locales/es_ES.toml", "usr/share/record-screen/locales/", "644"],
+  ["locales/fr_FR.toml", "usr/share/record-screen/locales/", "644"],
+  ["locales/de_DE.toml", "usr/share/record-screen/locales/", "644"],
+]
+
+[build-dependencies]
+glib-build-tools = "0.22"
+
+[dependencies]
+gtk = { package = "gtk4", version = "0.11", features = ["v4_22"] }
+adw = { package = "libadwaita", version = "0.9", features = ["v1_9"] }
+glib = "0.22"
+gio = "0.22"
+gst = { package = "gstreamer", version = "0.25" }
+ashpd = { version = "0.14", features = ["screencast"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+ksni = { version = "0.3", features = ["ayatana"] }
+cairo-rs = { version = "0.22", features = ["png"] }
+serde = { version = "1", features = ["derive"] }
+toml = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }

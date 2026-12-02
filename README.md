@@ -1,0 +1,241 @@
+# Record Screen
+
+A small screen recorder for GNOME, written in Rust with GTK4 and libadwaita.
+Record the whole screen or a selected area, with microphone or system audio, and
+save the result as an MP4 file.
+
+<p align="center">
+  <img src="screenshots/dark.png" width="45%" alt="Record Screen in the dark theme">
+  <img src="screenshots/light.png" width="45%" alt="Record Screen in the light theme">
+</p>
+
+## Features
+
+- Full screen or rectangular area capture.
+- Microphone or system audio (PipeWire/PulseAudio monitor source).
+- MP4 output: H.264 + AAC, 30 fps. Quality presets: high (12 Mbps), standard
+  (8 Mbps) and economy (4 Mbps).
+- Compact main window with a separate **Settings** window for the save folder,
+  appearance and language.
+- Recording timer and stop button. GNOME shows its own screencast indicator; on
+  compositors with `wlr-layer-shell` the app also shows a floating timer pill.
+- Tray icon with the elapsed time and a stop command. Closing the main window
+  hides the app to the tray; quit from the tray menu.
+- Light, dark and system themes.
+- Six interface languages: English, Russian, Simplified Chinese, Spanish, French
+  and German. Translations can be edited without rebuilding the app.
+- Settings are stored in `~/.config/record-screen/settings.toml`.
+
+## Screenshots
+
+<p align="center">
+  <img src="screenshots/settings.png" width="60%" alt="Settings window">
+</p>
+
+## Requirements
+
+- Linux with GNOME Shell and Wayland (X11 is not supported by the area overlay).
+- GTK 4.22+ and libadwaita 1.9+.
+- GStreamer 1.24+ with `pipewiresrc`, `pulsesrc`, `x264enc`, `voaacenc` and
+  `mp4mux`.
+- `xdg-desktop-portal` and `xdg-desktop-portal-gnome`.
+- PipeWire and the PulseAudio-compatible layer (`pipewire-pulse`).
+- `libgtk4-layer-shell` — optional. It provides the floating timer and the area
+  overlay on compositors that support `wlr-layer-shell` (KDE Plasma, Sway). GNOME
+  does not support that protocol; there the app uses native windows, the GNOME
+  screencast indicator and a frozen screenshot for area selection.
+- On GNOME, the AppIndicator extension is needed for the tray icon
+  (`gnome-shell-extension-appindicator`, or `ubuntu-appindicators@ubuntu.com` on
+  Ubuntu). Without it the app still works, but the timer is only visible in the
+  GNOME screencast indicator.
+
+## Installation
+
+### Debian/Ubuntu package
+
+Release builds are distributed as a `.deb` package with the runtime dependencies
+declared, including the GStreamer plugins and the desktop portal. When a package
+is available on the GitHub Releases page, install it with:
+
+```bash
+sudo apt install ./record-screen_*.deb
+```
+
+### From source
+
+Install the build and runtime dependencies:
+
+```bash
+sudo apt update
+sudo apt install \
+  build-essential pkg-config \
+  libgtk-4-dev libadwaita-1-dev \
+  libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+  libgtk4-layer-shell-dev \
+  gstreamer1.0-pipewire gstreamer1.0-plugins-base \
+  gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
+  gstreamer1.0-plugins-ugly gstreamer1.0-tools \
+  xdg-desktop-portal xdg-desktop-portal-gnome
+```
+
+Install Rust 1.85 or newer if it is not available yet:
+
+```bash
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+source "$HOME/.cargo/env"
+```
+
+Build and install:
+
+```bash
+make build
+sudo make install
+```
+
+The default prefix is `/usr/local`. To install under `/usr`:
+
+```bash
+sudo make install PREFIX=/usr
+```
+
+Uninstall:
+
+```bash
+sudo make uninstall
+```
+
+After installation, start **Record Screen** from the application menu.
+
+## Usage
+
+1. Choose the capture mode: **Full screen** or **Selected area**.
+2. Choose the audio source (**Microphone** or **System output**) and the video
+   quality.
+3. Open **Settings** from the main menu to change the save folder, theme or
+   language. The folder button opens a native folder chooser.
+4. Press the red **Start recording** button, or `Ctrl+R`.
+5. Select the screen in the GNOME dialog and confirm access.
+   - For **Selected area**, GNOME first asks which screen to record, then shows a
+     frozen screenshot of the desktop. Drag a rectangle, then press **Record** or
+     `Enter`. `Esc` cancels. The frozen preview is intentional: it lets you see
+     the screen content while selecting the area.
+6. While recording, the main window is hidden. Stop the recording from the GNOME
+   screencast indicator, the tray menu, or the floating pill (on supported
+   compositors).
+7. The file is saved automatically. The GNOME notification shows the file name;
+   clicking it opens the file manager with the recording selected.
+
+If recording stops with an error, the already captured part is kept as a partial
+MP4 file.
+
+## Save location
+
+Recordings are stored in the XDG videos directory (usually `~/Videos`) in a
+subfolder named after the interface language:
+
+| Language | Folder |
+| --- | --- |
+| English | `Screen Records` |
+| Russian | `Записи экрана` |
+| Simplified Chinese | `屏幕录像` |
+| Spanish | `Grabaciones de pantalla` |
+| French | `Enregistrements d'écran` |
+| German | `Bildschirmaufnahmen` |
+
+The file name contains the date and time. You can choose any other folder in
+**Settings**.
+
+## Translations
+
+Bundled translations live in `locales/`:
+
+- `en.toml`
+- `ru.toml`
+- `zh_CN.toml`
+- `es_ES.toml`
+- `fr_FR.toml`
+- `de_DE.toml`
+
+At runtime the app looks for overrides in:
+
+1. `~/.local/share/record-screen/locales/<language>.toml`
+2. `/usr/local/share/record-screen/locales/<language>.toml`
+3. `/usr/share/record-screen/locales/<language>.toml`
+
+The **Edit translations** menu item copies the bundled files to
+`~/.local/share/record-screen/locales` and opens the folder. After editing,
+choose **Reload translations**; the app re-reads the files without a restart.
+
+## Development
+
+Run the test suite:
+
+```bash
+cargo test
+```
+
+Check the GStreamer pipeline without a graphical session:
+
+```bash
+cargo run -- --self-test
+```
+
+Start a timed recording for testing (the portal dialog still needs a screen
+selection):
+
+```bash
+cargo run -- --record-seconds 15
+```
+
+### Debian package
+
+Install `cargo-deb` once, then build the package:
+
+```bash
+cargo install cargo-deb
+make deb
+```
+
+The package is written to `target/debian/record-screen_<version>-1_amd64.deb`.
+Its dependencies are declared in `[package.metadata.deb]` in `Cargo.toml`.
+
+## Troubleshooting
+
+**"GStreamer components are missing".** Install `gstreamer1.0-plugins-good`,
+`gstreamer1.0-plugins-bad`, `gstreamer1.0-plugins-ugly` and
+`gstreamer1.0-pipewire`.
+
+**The portal does not show the screen picker.** Check that the portal services
+and PipeWire are running:
+
+```bash
+systemctl --user status xdg-desktop-portal xdg-desktop-portal-gnome pipewire
+```
+
+**No tray icon on GNOME.** Enable the AppIndicator extension. Without it, stop
+the recording from the GNOME screencast indicator.
+
+**No system audio.** Make sure the output source has a monitor:
+
+```bash
+pactl list short sources | grep monitor
+```
+
+**No floating timer pill on GNOME.** This is expected: GNOME does not support
+`wlr-layer-shell`. The elapsed time is shown in the tray icon and the GNOME
+screencast indicator.
+
+**The area selection shows a frozen screenshot.** This is intentional. GNOME
+does not allow a transparent full-screen overlay, so the app uses a frame from
+the portal stream as the selection background.
+
+**The dark theme is not applied.** Choose the appearance explicitly in
+**Settings**, or check the system preference:
+
+```bash
+gsettings get org.gnome.desktop.interface color-scheme
+```
+
+## License
+
+MIT. See [LICENSE](LICENSE).

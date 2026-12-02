@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gresources>
+  <gresource prefix="/io/github/recordscreen/RecordScreen">
+    <file>css/style.css</file>
+    <file>icons/scalable/apps/io.github.recordscreen.RecordScreen.svg</file>
+    <file>icons/scalable/actions/record-screen-symbolic.svg</file>
+    <file>icons/scalable/actions/stop-symbolic.svg</file>
+    <file>icons/scalable/status/record-screen-tray.svg</file>
+  </gresource>
+</gresources>
