@@ -6,6 +6,7 @@ mod indicator;
 mod layer_shell;
 mod logging;
 mod paths;
+mod placement;
 mod portal;
 mod preview;
 mod recorder;

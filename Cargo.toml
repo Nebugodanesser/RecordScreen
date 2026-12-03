@@ -35,8 +35,8 @@ assets = [
 glib-build-tools = "0.22"
 
 [dependencies]
-gtk = { package = "gtk4", version = "0.11", features = ["v4_18"] }
-adw = { package = "libadwaita", version = "0.9", features = ["v1_7"] }
+gtk = { package = "gtk4", version = "0.11", features = ["v4_14"] }
+adw = { package = "libadwaita", version = "0.9", features = ["v1_5"] }
 glib = "0.22"
 gio = "0.22"
 gst = { package = "gstreamer", version = "0.25" }
@@ -45,6 +45,7 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"
 futures-util = "0.3"
 ksni = { version = "0.3", features = ["ayatana"] }
 cairo-rs = { version = "0.22", features = ["png"] }
+libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 toml = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }

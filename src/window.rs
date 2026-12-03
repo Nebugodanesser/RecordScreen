@@ -14,6 +14,7 @@ use crate::i18n::{I18n, Lang, ensure_user_locales};
 use crate::indicator::Indicator;
 use crate::logging;
 use crate::paths;
+use crate::placement;
 use crate::portal::AsyncService;
 use crate::recorder::{Recorder, RecorderConfig};
 use crate::region;
@@ -77,6 +78,7 @@ pub struct MainWindow {
     last_tick: Cell<u64>,
     pending_quit: Cell<bool>,
     portal_closed: Cell<bool>,
+    centered: Cell<bool>,
     self_weak: RefCell<Weak<MainWindow>>,
 }
 
@@ -275,6 +277,7 @@ impl MainWindow {
             last_tick: Cell::new(0),
             pending_quit: Cell::new(false),
             portal_closed: Cell::new(false),
+            centered: Cell::new(false),
             self_weak: RefCell::new(Weak::new()),
         });
         *this.self_weak.borrow_mut() = Rc::downgrade(&this);
@@ -292,7 +295,20 @@ impl MainWindow {
         // An explicit presentation (tray menu, desktop launch, `record-screen`)
         // ends the hidden mode, so later GUI recordings behave normally.
         self.run.borrow_mut().hidden = false;
+
+        // The first presentation is the only one that needs the compositor to
+        // choose a position for the window. Later presentations keep the
+        // position the window already has.
+        let center = if self.centered.replace(true) {
+            None
+        } else {
+            placement::CenterNewWindows::enable()
+        };
+
         self.window.present();
+        if let Some(center) = center {
+            center.restore_after_delay();
+        }
     }
 
     /// Reveal the window after a recording unless it was started with
