@@ -37,8 +37,9 @@ save the result as an MP4 file.
 ## Requirements
 
 - Linux with GNOME Shell and Wayland (X11 is not supported by the area overlay).
-- GTK 4.14+ and libadwaita 1.5+.
-- GStreamer 1.24+ with `pipewiresrc`, `pulsesrc`, `x264enc`, `voaacenc` and
+- GTK 4.8+ and libadwaita 1.2+ (Debian 12, Ubuntu 24.04+ and Debian 13 are
+  supported).
+- GStreamer 1.22+ with `pipewiresrc`, `pulsesrc`, `x264enc`, `voaacenc` and
   `mp4mux`.
 - `xdg-desktop-portal` and `xdg-desktop-portal-gnome`.
 - PipeWire and the PulseAudio-compatible layer (`pipewire-pulse`).
@@ -51,8 +52,11 @@ save the result as an MP4 file.
 - On GNOME, an AppIndicator/StatusNotifier host extension is needed for the tray
   icon. The Debian/Ubuntu package `gnome-shell-extension-appindicator` provides
   the `ubuntu-appindicators@ubuntu.com` extension; an upstream installation uses
-  `appindicatorsupport@rgcjonas.gmail.com`. Without it the app still works, but
-  the timer is only visible in the GNOME screencast indicator.
+  `appindicatorsupport@rgcjonas.gmail.com`. The package does not enable the
+  extension automatically — see
+  [Tray icon on GNOME](#tray-icon-on-gnome-appindicator). Without it the app still
+  works, but the tray icon is missing and the timer is only visible in the GNOME
+  screencast indicator.
 
 ## Installation
 
@@ -105,10 +109,9 @@ sudo make install
 normal user first so that Rust is not invoked through `sudo`.
 
 After the first install, log out and back in. GNOME Shell needs to discover the
-new `.desktop` file before it accepts notifications from the application. Also
-make sure the AppIndicator extension is enabled, for example with
-`gnome-extensions enable ubuntu-appindicators@ubuntu.com` for the Debian/Ubuntu
-package.
+new `.desktop` file before it accepts notifications from the application. The
+tray icon also needs the AppIndicator extension, which is not enabled by
+default — see [Tray icon on GNOME](#tray-icon-on-gnome-appindicator).
 
 The default prefix is `/usr/local`. To install under `/usr`:
 
@@ -123,6 +126,42 @@ sudo make uninstall
 ```
 
 After installation, start **Record Screen** from the application menu.
+
+### Tray icon on GNOME (AppIndicator)
+
+GNOME Shell does not display StatusNotifier/AppIndicator icons by default. The
+`gnome-shell-extension-appindicator` package only installs the extension; on a
+clean system it is disabled, so the tray icon does not appear until the extension
+is enabled.
+
+Install the package and find the extension ID it provides:
+
+```bash
+sudo apt install gnome-shell-extension-appindicator
+gnome-extensions list | grep -i appindicator
+```
+
+On Debian 12 and Ubuntu this is usually `ubuntu-appindicators@ubuntu.com`; some
+packages use the upstream ID `appindicatorsupport@rgcjonas.gmail.com`. Enable the
+ID shown by the command:
+
+```bash
+gnome-extensions enable ubuntu-appindicators@ubuntu.com
+
+# If the list showed the upstream ID instead:
+# gnome-extensions enable appindicatorsupport@rgcjonas.gmail.com
+```
+
+Check that it is active:
+
+```bash
+gnome-extensions info ubuntu-appindicators@ubuntu.com
+```
+
+The `State` line should be `ENABLED`. On Wayland, if the icon still does not
+appear, log out and back in once, then start Record Screen again. Without the
+extension the application still works, but the tray icon and its stop menu are
+unavailable and the timer is only visible in the GNOME screencast indicator.
 
 ## Usage
 

@@ -62,6 +62,7 @@ area_hint = "Arrastra para seleccionar un área. Pulsa Intro para empezar y Esc 
 area_size = "{width} × {height}"
 area_record = "Grabar"
 cancel = "Cancelar"
+select = "Seleccionar"
 
 tray_ready = "Record Screen"
 tray_recording = "Grabando {time}"
@@ -86,7 +87,6 @@ save_error = "No se pudo guardar la grabación: {error}"
 nothing_recorded = "No se grabó nada"
 
 about_comments = "Un pequeño grabador de pantalla para GNOME con micrófono o sonido del sistema, selección de área y salida MP4."
-about_developer = "Colaboradores de Record Screen"
 translations_ready = "Los archivos de traducción están en {path}"
 reload_done = "Traducciones recargadas"
 partial_file_kept = "Grabación parcial conservada en {path}"

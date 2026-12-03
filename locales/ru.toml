@@ -62,6 +62,7 @@ area_hint = "Протяните мышью область. Enter — начат�
 area_size = "{width} × {height}"
 area_record = "Запись"
 cancel = "Отмена"
+select = "Выбрать"
 
 tray_ready = "Record Screen"
 tray_recording = "Запись {time}"
@@ -86,7 +87,6 @@ save_error = "Не удалось сохранить запись: {error}"
 nothing_recorded = "Ничего не записано"
 
 about_comments = "Небольшая программа записи экрана для GNOME с поддержкой микрофона и звука системы, выбором области и сохранением в MP4."
-about_developer = "Участники проекта Record Screen"
 translations_ready = "Файлы переводов находятся в {path}"
 reload_done = "Переводы обновлены"
 partial_file_kept = "Частичная запись сохранена в {path}"

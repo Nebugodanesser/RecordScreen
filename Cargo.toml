@@ -15,7 +15,7 @@ license-file = ["LICENSE", "0"]
 extended-description = "A small GNOME screen recorder with microphone, system audio or no audio, area selection, MP4 output and a command-line interface."
 section = "video"
 priority = "optional"
-depends = "$auto, libgtk-4-1 (>= 4.14), libadwaita-1-0 (>= 1.5), gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-plugins-ugly, gstreamer1.0-pipewire, xdg-desktop-portal, xdg-desktop-portal-gnome, pipewire, pipewire-pulse"
+depends = "$auto, libgtk-4-1 (>= 4.8), libadwaita-1-0 (>= 1.2), gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-plugins-ugly, gstreamer1.0-pipewire, xdg-desktop-portal, xdg-desktop-portal-gnome, pipewire, pipewire-pulse"
 recommends = "gnome-shell-extension-appindicator"
 assets = [
   ["target/release/record-screen", "usr/bin/", "755"],
@@ -35,8 +35,8 @@ assets = [
 glib-build-tools = "0.22"
 
 [dependencies]
-gtk = { package = "gtk4", version = "0.11", features = ["v4_14"] }
-adw = { package = "libadwaita", version = "0.9", features = ["v1_5"] }
+gtk = { package = "gtk4", version = "0.11", features = ["v4_8"] }
+adw = { package = "libadwaita", version = "0.9", features = ["v1_2"] }
 glib = "0.22"
 gio = "0.22"
 gst = { package = "gstreamer", version = "0.25" }

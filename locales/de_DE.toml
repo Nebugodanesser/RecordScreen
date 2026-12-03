@@ -62,6 +62,7 @@ area_hint = "Ziehen Sie, um einen Bereich auszuwählen. Enter startet, Esc brich
 area_size = "{width} × {height}"
 area_record = "Aufnehmen"
 cancel = "Abbrechen"
+select = "Auswählen"
 
 tray_ready = "Record Screen"
 tray_recording = "Aufnahme {time}"
@@ -86,7 +87,6 @@ save_error = "Aufnahme konnte nicht gespeichert werden: {error}"
 nothing_recorded = "Es wurde nichts aufgenommen"
 
 about_comments = "Ein kleiner Bildschirmrekorder für GNOME mit Mikrofon- oder Systemton, Bereichsauswahl und MP4-Ausgabe."
-about_developer = "Mitwirkende von Record Screen"
 translations_ready = "Übersetzungsdateien befinden sich in {path}"
 reload_done = "Übersetzungen neu geladen"
 partial_file_kept = "Teilweise Aufnahme unter {path} gespeichert"

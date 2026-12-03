@@ -62,6 +62,7 @@ area_hint = "Faites glisser pour sélectionner une zone. Appuyez sur Entrée pou
 area_size = "{width} × {height}"
 area_record = "Enregistrer"
 cancel = "Annuler"
+select = "Sélectionner"
 
 tray_ready = "Record Screen"
 tray_recording = "Enregistrement {time}"
@@ -86,7 +87,6 @@ save_error = "Impossible de sauvegarder l’enregistrement : {error}"
 nothing_recorded = "Rien n’a été enregistré"
 
 about_comments = "Un petit enregistreur d’écran pour GNOME avec prise en charge du microphone ou du son du système, sélection de zone et sortie MP4."
-about_developer = "Contributeurs de Record Screen"
 translations_ready = "Les fichiers de traduction se trouvent dans {path}"
 reload_done = "Traductions rechargées"
 partial_file_kept = "Enregistrement partiel conservé dans {path}"

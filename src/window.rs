@@ -117,8 +117,10 @@ impl MainWindow {
         menu_button.set_tooltip_text(Some(&i18n.t("menu")));
         header.pack_end(&menu_button);
 
-        let toolbar_view = adw::ToolbarView::new();
-        toolbar_view.add_top_bar(&header);
+        // AdwToolbarView is only available in libadwaita 1.4+. Debian 12
+        // ships 1.2, so a plain vertical box provides the same layout here.
+        let toolbar_view = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        toolbar_view.append(&header);
 
         let toast_overlay = adw::ToastOverlay::new();
         let page = adw::PreferencesPage::new();
@@ -177,7 +179,8 @@ impl MainWindow {
         page.add(&record_group);
 
         toast_overlay.set_child(Some(&page));
-        toolbar_view.set_content(Some(&toast_overlay));
+        toast_overlay.set_vexpand(true);
+        toolbar_view.append(&toast_overlay);
         window.set_content(Some(&toolbar_view));
 
         // Secondary window for the less frequently used options. Keeping it
@@ -190,8 +193,8 @@ impl MainWindow {
             .transient_for(&window)
             .build();
         let settings_header = adw::HeaderBar::new();
-        let settings_toolbar = adw::ToolbarView::new();
-        settings_toolbar.add_top_bar(&settings_header);
+        let settings_toolbar = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        settings_toolbar.append(&settings_header);
         let settings_toast = adw::ToastOverlay::new();
         let settings_page = adw::PreferencesPage::new();
 
@@ -221,7 +224,8 @@ impl MainWindow {
         settings_page.add(&settings_group_interface);
 
         settings_toast.set_child(Some(&settings_page));
-        settings_toolbar.set_content(Some(&settings_toast));
+        settings_toast.set_vexpand(true);
+        settings_toolbar.append(&settings_toast);
         settings_window.set_content(Some(&settings_toolbar));
 
         let record_action = gio::SimpleAction::new("record", None);
@@ -1279,45 +1283,53 @@ impl MainWindow {
     fn choose_save_folder(&self) {
         let current = self.recordings_dir();
         let _ = std::fs::create_dir_all(&current);
-        let dialog = gtk::FileDialog::builder()
-            .title(self.i18n.borrow().t("choose_folder"))
-            .modal(true)
-            .build();
-        dialog.set_initial_folder(Some(&gio::File::for_path(&current)));
+        // GtkFileDialog was introduced in GTK 4.10; Debian 12 has GTK 4.8,
+        // where GtkFileChooserDialog is the available API.
+        let dialog = gtk::FileChooserDialog::new(
+            Some(&self.i18n.borrow().t("choose_folder")),
+            Some(&self.settings_window),
+            gtk::FileChooserAction::SelectFolder,
+            &[
+                (&self.i18n.borrow().t("cancel"), gtk::ResponseType::Cancel),
+                (&self.i18n.borrow().t("select"), gtk::ResponseType::Accept),
+            ],
+        );
+        dialog.set_modal(true);
+        let _ = dialog.set_current_folder(Some(&gio::File::for_path(&current)));
 
         let weak = self.weak();
-        dialog.select_folder(
-            Some(&self.settings_window),
-            None::<&gio::Cancellable>,
-            move |result| {
-                let Ok(file) = result else {
-                    return;
-                };
-                let Some(path) = file.path() else {
-                    return;
-                };
-                let Some(this) = weak.upgrade() else {
-                    return;
-                };
-                this.run.borrow_mut().output = None;
-                this.settings.borrow_mut().save_folder = Some(path.to_string_lossy().to_string());
-                if let Err(error) = this.settings.borrow().save() {
-                    let text = this
-                        .i18n
-                        .borrow()
-                        .tf("settings_error", &[("error", error.to_string())]);
-                    this.settings_toast(&text, 8);
-                    return;
-                }
-                this.settings_save_row
-                    .set_subtitle(&paths::display_path(&path));
-                let text = this.i18n.borrow().tf(
-                    "save_folder_changed",
-                    &[("path", paths::display_path(&path))],
-                );
-                this.settings_toast(&text, 4);
-            },
-        );
+        dialog.connect_response(move |dialog, response| {
+            let path = if response == gtk::ResponseType::Accept {
+                dialog.file().and_then(|file| file.path())
+            } else {
+                None
+            };
+            dialog.close();
+            let Some(path) = path else {
+                return;
+            };
+            let Some(this) = weak.upgrade() else {
+                return;
+            };
+            this.run.borrow_mut().output = None;
+            this.settings.borrow_mut().save_folder = Some(path.to_string_lossy().to_string());
+            if let Err(error) = this.settings.borrow().save() {
+                let text = this
+                    .i18n
+                    .borrow()
+                    .tf("settings_error", &[("error", error.to_string())]);
+                this.settings_toast(&text, 8);
+                return;
+            }
+            this.settings_save_row
+                .set_subtitle(&paths::display_path(&path));
+            let text = this.i18n.borrow().tf(
+                "save_folder_changed",
+                &[("path", paths::display_path(&path))],
+            );
+            this.settings_toast(&text, 4);
+        });
+        dialog.present();
     }
 
     fn open_folder(&self) {
@@ -1368,15 +1380,20 @@ impl MainWindow {
 
     fn show_about(&self) {
         let i18n = self.i18n.borrow();
-        let about = adw::AboutDialog::builder()
-            .application_name(i18n.t("app_name"))
-            .application_icon(APP_ID)
-            .developer_name(i18n.t("about_developer"))
+        // AdwAboutDialog is only available in libadwaita 1.5+. The plain
+        // GtkAboutDialog covers the same fields and exists since GTK 4.0.
+        // Do not set authors/documenters/artists here: GtkAboutDialog creates
+        // its "Credits" tab only when at least one of them is present.
+        let about = gtk::AboutDialog::builder()
+            .program_name(i18n.t("app_name"))
+            .logo_icon_name(APP_ID)
             .version(env!("CARGO_PKG_VERSION"))
             .comments(i18n.t("about_comments"))
             .license_type(gtk::License::MitX11)
+            .modal(true)
+            .transient_for(&self.window)
             .build();
-        about.present(Some(&self.window));
+        about.present();
     }
 
     fn quit(&self) {

@@ -66,7 +66,8 @@ impl Indicator {
         let stop = gtk::Button::new();
         stop.add_css_class("stop-button");
         stop.set_tooltip_text(Some(&i18n.t("stop_recording")));
-        stop.set_accessible_role(gtk::AccessibleRole::Button);
+        // GtkButton already exposes the "button" accessible role. The
+        // set_accessible_role() setter only exists since GTK 4.10.
         stop.set_child(Some(
             &gtk::Image::from_icon_name("media-playback-stop-symbolic"),
         ));
