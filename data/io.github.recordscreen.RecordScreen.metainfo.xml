@@ -35,6 +35,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.1.2" date="2026-12-03" type="stable">
+      <description>
+        <p>Ubuntu 24.04 support with lower GTK and libadwaita requirements, optional runtime loading of libgtk4-layer-shell, and automatic centering of the main window.</p>
+      </description>
+    </release>
     <release version="1.1.1" date="2026-12-02" type="stable">
       <description>
         <p>Bug fixes, correct handling when GNOME closes the screen-sharing session, and Debian 13 support with lower GTK and libadwaita requirements.</p>

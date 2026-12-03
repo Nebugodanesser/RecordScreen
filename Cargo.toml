@@ -1,6 +1,6 @@
 [package]
 name = "record-screen"
-version = "1.1.1"
+version = "1.1.2"
 edition = "2024"
 rust-version = "1.85"
 description = "GNOME screen recorder with microphone, system audio, no-audio mode and a CLI"
@@ -15,7 +15,7 @@ license-file = ["LICENSE", "0"]
 extended-description = "A small GNOME screen recorder with microphone, system audio or no audio, area selection, MP4 output and a command-line interface."
 section = "video"
 priority = "optional"
-depends = "$auto, libgtk-4-1 (>= 4.18), libadwaita-1-0 (>= 1.7), gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-plugins-ugly, gstreamer1.0-pipewire, xdg-desktop-portal, xdg-desktop-portal-gnome, pipewire, pipewire-pulse"
+depends = "$auto, libgtk-4-1 (>= 4.14), libadwaita-1-0 (>= 1.5), gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-plugins-ugly, gstreamer1.0-pipewire, xdg-desktop-portal, xdg-desktop-portal-gnome, pipewire, pipewire-pulse"
 recommends = "gnome-shell-extension-appindicator"
 assets = [
   ["target/release/record-screen", "usr/bin/", "755"],

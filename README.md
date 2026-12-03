@@ -37,15 +37,17 @@ save the result as an MP4 file.
 ## Requirements
 
 - Linux with GNOME Shell and Wayland (X11 is not supported by the area overlay).
-- GTK 4.18+ and libadwaita 1.7+.
+- GTK 4.14+ and libadwaita 1.5+.
 - GStreamer 1.24+ with `pipewiresrc`, `pulsesrc`, `x264enc`, `voaacenc` and
   `mp4mux`.
 - `xdg-desktop-portal` and `xdg-desktop-portal-gnome`.
 - PipeWire and the PulseAudio-compatible layer (`pipewire-pulse`).
-- `libgtk4-layer-shell` — optional. It provides the floating timer and the area
-  overlay on compositors that support `wlr-layer-shell` (KDE Plasma, Sway). GNOME
-  does not support that protocol; there the app uses native windows, the GNOME
-  screencast indicator and a frozen screenshot for area selection.
+- `libgtk4-layer-shell` — optional and loaded at runtime. It provides the
+  floating timer and the area overlay on compositors that support
+  `wlr-layer-shell` (KDE Plasma, Sway). It is not required to build or run the
+  application. GNOME does not support that protocol; there the app uses native
+  windows, the GNOME screencast indicator and a frozen screenshot for area
+  selection.
 - On GNOME, an AppIndicator/StatusNotifier host extension is needed for the tray
   icon. The Debian/Ubuntu package `gnome-shell-extension-appindicator` provides
   the `ubuntu-appindicators@ubuntu.com` extension; an upstream installation uses
@@ -74,13 +76,16 @@ sudo apt install \
   build-essential pkg-config \
   libgtk-4-dev libadwaita-1-dev \
   libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
-  libgtk4-layer-shell-dev \
   gstreamer1.0-pipewire gstreamer1.0-plugins-base \
   gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
   gstreamer1.0-plugins-ugly gstreamer1.0-tools \
   xdg-desktop-portal xdg-desktop-portal-gnome \
   gnome-shell-extension-appindicator
 ```
+
+The optional `libgtk4-layer-shell0` runtime package is not needed on GNOME. If
+your distribution provides it, the app loads it automatically at startup for the
+floating timer and area overlay on `wlr-layer-shell` compositors.
 
 Install Rust 1.85 or newer if it is not available yet:
 
