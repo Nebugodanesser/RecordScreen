@@ -32,7 +32,7 @@ fn main() -> glib::ExitCode {
         Err(error) => {
             let code = error.exit_code();
             let _ = error.print();
-            return glib::ExitCode::new(code as u8);
+            return code.into();
         }
     };
 
@@ -105,21 +105,21 @@ fn main() -> glib::ExitCode {
             Ok(cli) => cli,
             Err(error) => {
                 eprintln!("{error}");
-                command_line.set_exit_code(glib::ExitCode::new(2));
-                return glib::ExitCode::new(2);
+                command_line.set_exit_status(2);
+                return 2;
             }
         };
 
         logging::set_verbose(cli.verbose);
         if let Err(error) = cli.validate() {
             eprintln!("record-screen: {error}");
-            command_line.set_exit_code(glib::ExitCode::new(2));
-            return glib::ExitCode::new(2);
+            command_line.set_exit_status(2);
+            return 2;
         }
 
         let status = window::dispatch_command_line(app, command_line, cli);
-        command_line.set_exit_code(status);
-        status
+        command_line.set_exit_status(status.value());
+        status.value()
     });
 
     app.connect_activate(|app| {

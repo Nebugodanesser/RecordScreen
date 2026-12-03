@@ -37,9 +37,9 @@ save the result as an MP4 file.
 ## Requirements
 
 - Linux with GNOME Shell and Wayland (X11 is not supported by the area overlay).
-- GTK 4.8+ and libadwaita 1.2+ (Debian 12, Ubuntu 24.04+ and Debian 13 are
-  supported).
-- GStreamer 1.22+ with `pipewiresrc`, `pulsesrc`, `x264enc`, `voaacenc` and
+- GTK 4.6+ and libadwaita 1.1+ (Ubuntu 22.04+, Debian 12+, Ubuntu 24.04+ and
+  Debian 13 are supported).
+- GStreamer 1.20+ with `pipewiresrc`, `pulsesrc`, `x264enc`, `voaacenc` and
   `mp4mux`.
 - `xdg-desktop-portal` and `xdg-desktop-portal-gnome`.
 - PipeWire and the PulseAudio-compatible layer (`pipewire-pulse`).
