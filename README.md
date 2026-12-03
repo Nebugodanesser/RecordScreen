@@ -37,8 +37,10 @@ save the result as an MP4 file.
 ## Requirements
 
 - Linux with GNOME Shell and Wayland (X11 is not supported by the area overlay).
-- GTK 4.6+ and libadwaita 1.1+ (Ubuntu 22.04+, Debian 12+, Ubuntu 24.04+ and
-  Debian 13 are supported).
+- Supported distributions: Debian 12, Debian 13, Ubuntu 22.04, Ubuntu 24.04
+  and Ubuntu 26.04.
+- GTK 4.6+ and libadwaita 1.1+ (the versions shipped by the distributions
+  above).
 - GStreamer 1.20+ with `pipewiresrc`, `pulsesrc`, `x264enc`, `voaacenc` and
   `mp4mux`.
 - `xdg-desktop-portal` and `xdg-desktop-portal-gnome`.
