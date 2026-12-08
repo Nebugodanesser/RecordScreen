@@ -763,9 +763,13 @@ impl MainWindow {
         let started = Recorder::start(config, self.event_tx.clone());
         drop(capture_ref);
         match started {
-            Ok(recorder) => {
+            Ok((recorder, audio_warning)) => {
                 *self.recorder.borrow_mut() = Some(recorder);
                 self.set_state(UiState::Starting);
+                if let Some(error) = audio_warning {
+                    logging::log(format!("recording without audio: {error}"));
+                    self.notify_audio_fallback();
+                }
             }
             Err(error) => {
                 eprintln!("record-screen: cannot start recording: {error}");
@@ -1420,6 +1424,14 @@ impl MainWindow {
         let toast = adw::Toast::new(text);
         toast.set_timeout(seconds);
         self.settings_toast.add_toast(toast);
+    }
+
+    fn notify_audio_fallback(&self) {
+        let i18n = self.i18n.borrow();
+        let notification = gio::Notification::new(&i18n.t("notification_audio_title"));
+        notification.set_body(Some(&i18n.t("notification_audio_body")));
+        self.app
+            .send_notification(Some("record-screen-audio"), &notification);
     }
 
     fn notify_saved(&self, path: &std::path::Path) {

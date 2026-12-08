@@ -332,6 +332,26 @@ the recording from the GNOME screencast indicator.
 pactl list short sources | grep monitor
 ```
 
+**Only "Dummy Output" is available on Ubuntu 22.04.** PipeWire Media Session
+may not load the ALSA monitor. If `pactl list short sources` shows only
+`auto_null.monitor`, create the `with-audio` marker and restart the session:
+
+```bash
+sudo touch /usr/share/pipewire/media-session.d/with-audio
+systemctl --user restart pipewire-media-session
+```
+
+A real source and sink should then appear in `pactl list short sources` and
+`pactl list short sinks`.
+
+**Recording starts without sound.** The selected microphone or system source
+could not be opened. The app keeps recording video and shows a notification
+instead of failing. Check the available sources and choose another one:
+
+```bash
+pactl list short sources
+```
+
 **No floating timer pill on GNOME.** This is expected: GNOME does not support
 `wlr-layer-shell`. The elapsed time is shown in the tray icon and the GNOME
 screencast indicator.

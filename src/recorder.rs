@@ -26,14 +26,20 @@ pub struct RecorderConfig<'a> {
 }
 
 impl Recorder {
-    pub fn start(config: RecorderConfig<'_>, event_tx: EventSender) -> Result<Self, String> {
+    /// Starts recording. The second return value describes an audio source
+    /// that was requested but could not be opened; in that case the pipeline
+    /// runs without audio instead of failing the whole recording.
+    pub fn start(
+        config: RecorderConfig<'_>,
+        event_tx: EventSender,
+    ) -> Result<(Self, Option<String>), String> {
         let part_path = config.final_path.with_extension("mp4.part");
         if let Some(parent) = part_path.parent() {
             fs::create_dir_all(parent)
                 .map_err(|error| format!("cannot create recordings folder: {error}"))?;
         }
 
-        let pipeline = build_pipeline(&config)?;
+        let (pipeline, audio_warning) = build_pipeline(&config)?;
         let mux = pipeline
             .by_name("mux")
             .ok_or_else(|| "GStreamer pipeline has no muxer".to_string())?;
@@ -86,13 +92,16 @@ impl Recorder {
             .set_state(gst::State::Playing)
             .map_err(|error| format!("cannot start GStreamer pipeline: {error}"))?;
 
-        Ok(Self {
-            pipeline,
-            mux,
-            _bus_guard: bus_guard,
-            part_path,
-            final_path: config.final_path,
-        })
+        Ok((
+            Self {
+                pipeline,
+                mux,
+                _bus_guard: bus_guard,
+                part_path,
+                final_path: config.final_path,
+            },
+            audio_warning,
+        ))
     }
 
     pub fn stop(&self) -> Result<(), String> {
@@ -137,7 +146,7 @@ impl Recorder {
     }
 }
 
-fn build_pipeline(config: &RecorderConfig<'_>) -> Result<gst::Pipeline, String> {
+fn build_pipeline(config: &RecorderConfig<'_>) -> Result<(gst::Pipeline, Option<String>), String> {
     let width = config.stream_size.0 & !1;
     let height = config.stream_size.1 & !1;
     if width < 2 || height < 2 {
@@ -201,10 +210,21 @@ fn build_pipeline(config: &RecorderConfig<'_>) -> Result<gst::Pipeline, String> 
     let h264parse = make("h264parse")?;
     let video_out_queue = make("queue")?;
 
+    let mut audio_warning = None;
     let audio = if config.audio_source == AudioSource::None {
         None
     } else {
-        Some(build_audio_branch(config.audio_source)?)
+        match build_audio_branch(config.audio_source) {
+            Ok(branch) => Some(branch),
+            Err(error) => {
+                eprintln!(
+                    "record-screen: cannot open the selected audio source: {error}; \
+                     continuing without audio"
+                );
+                audio_warning = Some(error);
+                None
+            }
+        }
     };
 
     let mux = make("mp4mux")?;
@@ -303,7 +323,7 @@ fn build_pipeline(config: &RecorderConfig<'_>) -> Result<gst::Pipeline, String> 
         }
     }
 
-    Ok(pipeline)
+    Ok((pipeline, audio_warning))
 }
 
 struct AudioBranch {
@@ -318,10 +338,9 @@ struct AudioBranch {
 }
 
 fn build_audio_branch(audio_source: AudioSource) -> Result<AudioBranch, String> {
-    let source = make("pulsesrc")?;
-    source.set_property("client-name", "Record Screen");
-    if audio_source == AudioSource::System {
-        source.set_property("device", "@DEFAULT_MONITOR@");
+    let source = audio_source_element(audio_source)?;
+    if source.find_property("client-name").is_some() {
+        source.set_property("client-name", "Record Screen");
     }
 
     let queue = make("queue")?;
@@ -351,6 +370,79 @@ fn build_audio_branch(audio_source: AudioSource) -> Result<AudioBranch, String> 
         parse,
         out_queue,
     })
+}
+
+/// Builds a PulseAudio source, preferring a device from the GStreamer device
+/// list so that microphone and monitor sources are not mixed up.
+///
+/// PipeWire can expose the same hardware through both its PipeWire and
+/// PulseAudio device providers; in that case there is no `pulsesrc` entry in
+/// the list and we fall back to PulseAudio's default source. For system audio
+/// that is the monitor of the default sink.
+fn audio_source_element(audio_source: AudioSource) -> Result<gst::Element, String> {
+    let monitor = gst::DeviceMonitor::new();
+    if monitor.add_filter(Some("Audio/Source"), None).is_none() {
+        return fallback_audio_source(audio_source);
+    }
+    if let Err(error) = monitor.start() {
+        eprintln!("record-screen: cannot enumerate audio devices: {error}");
+        return fallback_audio_source(audio_source);
+    }
+
+    let devices = monitor.devices();
+    monitor.stop();
+
+    let want_monitor = audio_source == AudioSource::System;
+    let mut fallback = None;
+    for device in devices {
+        let Ok(element) = device.create_element(None) else {
+            continue;
+        };
+        let is_pulse = element
+            .factory()
+            .map(|factory| factory.name().as_str() == "pulsesrc")
+            .unwrap_or(false);
+        if !is_pulse {
+            continue;
+        }
+
+        let properties = device.properties();
+        let device_class = properties
+            .as_ref()
+            .and_then(|properties| properties.get::<String>("device.class").ok());
+        let is_monitor = device_class.as_deref() == Some("monitor")
+            || device.display_name().starts_with("Monitor of");
+        if is_monitor != want_monitor {
+            continue;
+        }
+
+        let is_default = properties
+            .as_ref()
+            .and_then(|properties| properties.get::<bool>("is-default").ok())
+            .unwrap_or(false);
+        if is_default {
+            return Ok(element);
+        }
+        if fallback.is_none() {
+            fallback = Some(element);
+        }
+    }
+
+    if let Some(element) = fallback {
+        return Ok(element);
+    }
+
+    fallback_audio_source(audio_source)
+}
+
+/// Uses PulseAudio's default devices. This is also the path taken when the
+/// device monitor lists the hardware only through PipeWire.
+fn fallback_audio_source(audio_source: AudioSource) -> Result<gst::Element, String> {
+    let source = make("pulsesrc")?;
+    if audio_source == AudioSource::System {
+        source.set_property("device", "@DEFAULT_MONITOR@");
+    }
+    Ok(source)
 }
 
 fn make(name: &str) -> Result<gst::Element, String> {
