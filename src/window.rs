@@ -1541,9 +1541,10 @@ fn gstreamer_ready(audio: bool) -> bool {
     .iter()
     .all(|name| gst::ElementFactory::find(name).is_some());
     let audio = !audio
-        || ["pulsesrc", "voaacenc", "aacparse"]
+        || (["pulsesrc", "aacparse"]
             .iter()
-            .all(|name| gst::ElementFactory::find(name).is_some());
+            .all(|name| gst::ElementFactory::find(name).is_some())
+            && crate::recorder::aac_encoder_name().is_some());
     video && audio
 }
 

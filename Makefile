@@ -9,8 +9,10 @@ LOCALEDIR ?= $(DATADIR)/record-screen/locales
 
 APP_ID := io.github.recordscreen.RecordScreen
 BINARY := target/release/record-screen
+VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+RPM_TOPDIR ?= $(CURDIR)/target/rpmbuild
 
-.PHONY: all build test self-test run install uninstall deb clean
+.PHONY: all build test self-test run install uninstall deb rpm clean
 
 all: build
 
@@ -28,6 +30,18 @@ run: build
 
 deb: build
 	cargo deb
+
+rpm:
+	mkdir -p $(RPM_TOPDIR)/SOURCES
+	tar --exclude-vcs --exclude=target -czf $(RPM_TOPDIR)/SOURCES/v$(VERSION).tar.gz \
+		--transform 's,^\.,RecordScreen-$(VERSION),' .
+	rpmbuild -bb packaging/record-screen.spec \
+		--define "_topdir $(RPM_TOPDIR)" \
+		--define "_sourcedir $(RPM_TOPDIR)/SOURCES" \
+		--define "_builddir $(RPM_TOPDIR)/BUILD" \
+		--define "_buildrootdir $(RPM_TOPDIR)/BUILDROOT" \
+		--define "_rpmdir $(RPM_TOPDIR)/RPMS" \
+		--define "_srcrpmdir $(RPM_TOPDIR)/SRPMS"
 
 install:
 	@test -x $(BINARY) || { echo "error: $(BINARY) not found; run 'make build' first" >&2; exit 1; }

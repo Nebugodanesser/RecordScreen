@@ -37,15 +37,17 @@ save the result as an MP4 file.
 ## Requirements
 
 - Linux with GNOME Shell and Wayland (X11 is not supported by the area overlay).
-- Supported distributions: Debian 12, Debian 13, Ubuntu 22.04, Ubuntu 24.04
-  and Ubuntu 26.04.
+- Supported distributions: Debian 12, Debian 13, Ubuntu 22.04, Ubuntu 24.04,
+  Ubuntu 26.04 and Fedora 45.
 - GTK 4.6+ and libadwaita 1.1+ (the versions shipped by the distributions
   above).
-- GStreamer 1.20+ with `pipewiresrc`, `pulsesrc`, `x264enc`, `voaacenc` and
-  `mp4mux`.
+- GStreamer 1.20+ with `pipewiresrc`, `pulsesrc`, `x264enc`, `mp4mux`,
+  `aacparse` and an AAC encoder: `voaacenc`, or `fdkaacenc`/`avenc_aac` on
+  distributions that do not ship `voaacenc`.
 - `xdg-desktop-portal` and `xdg-desktop-portal-gnome`.
 - PipeWire and the PulseAudio-compatible layer (`pipewire-pulse`).
-- `libgtk4-layer-shell` — optional and loaded at runtime. It provides the
+- `libgtk4-layer-shell` (`gtk4-layer-shell` on Fedora) — optional and loaded at
+  runtime. It provides the
   floating timer and the area overlay on compositors that support
   `wlr-layer-shell` (KDE Plasma, Sway). It is not required to build or run the
   application. GNOME does not support that protocol; there the app uses native
@@ -72,7 +74,29 @@ is available on the GitHub Releases page, install it with:
 sudo apt install ./record-screen_*.deb
 ```
 
+### Fedora package
+
+Release builds also include an RPM package. Enable RPM Fusion Free first because
+the application requires `x264enc` from `gstreamer1-plugins-ugly`, then install
+the downloaded package:
+
+```bash
+sudo dnf install \
+  https://download1.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm
+sudo dnf install ./record-screen-*.rpm
+```
+
+The package cannot enable the AppIndicator extension automatically: RPM
+scriptlets run as root without access to the user's GNOME session. Enable it
+manually after the first login:
+
+```bash
+gnome-extensions enable appindicatorsupport@rgcjonas.gmail.com
+```
+
 ### From source
+
+#### Debian/Ubuntu
 
 Install the build and runtime dependencies:
 
@@ -89,8 +113,56 @@ sudo apt install \
   gnome-shell-extension-appindicator
 ```
 
-The optional `libgtk4-layer-shell0` runtime package is not needed on GNOME. If
-your distribution provides it, the app loads it automatically at startup for the
+#### Fedora
+
+Fedora's own repositories do not contain `x264enc`, so enable RPM Fusion Free
+first. The `gstreamer1-plugins-ugly` package from RPM Fusion replaces Fedora's
+`gstreamer1-plugins-ugly-free` and provides the H.264 encoder.
+
+```bash
+sudo dnf install \
+  https://download1.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm
+sudo dnf install \
+  gcc gcc-c++ make pkgconf-pkg-config \
+  gtk4-devel libadwaita-devel \
+  gstreamer1-devel gstreamer1-plugins-base-devel \
+  gstreamer1-plugins-base gstreamer1-plugins-good \
+  gstreamer1-plugins-bad-free gstreamer1-plugins-ugly \
+  gstreamer1-plugins-base-tools \
+  xdg-desktop-portal xdg-desktop-portal-gnome \
+  pipewire pipewire-pulseaudio \
+  gtk4-layer-shell \
+  gnome-shell-extension-appindicator
+```
+
+GStreamer 1.26 no longer builds the `voaacenc` plugin in Fedora. The
+application therefore falls back to `fdkaacenc` (from
+`gstreamer1-plugins-bad-free`) or `avenc_aac` (from `gstreamer1-libav`) when
+`voaacenc` is not available; no extra package is required on Fedora 45.
+
+Fedora also ships a stub `noopenh264` library that cannot decode H.264, so
+recordings may fail to open with a "missing plugin" error. Install the real
+OpenH264 library from Cisco's repository to play them:
+
+```bash
+sudo dnf install openh264
+```
+
+Alternatively, install the full `ffmpeg` package from RPM Fusion Free for
+FFmpeg-based players.
+
+After installing, enable the AppIndicator extension provided by the package:
+
+```bash
+gnome-extensions enable appindicatorsupport@rgcjonas.gmail.com
+```
+
+If the command reports that the extension does not exist yet, log out and back
+in once, then run it again. Without the extension the recorder still works, but
+the tray icon is missing.
+
+The optional `gtk4-layer-shell` runtime package is not needed on GNOME. If your
+distribution provides it, the app loads it automatically at startup for the
 floating timer and area overlay on `wlr-layer-shell` compositors.
 
 Install Rust 1.85 or newer if it is not available yet:
@@ -139,13 +211,18 @@ is enabled.
 Install the package and find the extension ID it provides:
 
 ```bash
+# Debian/Ubuntu
 sudo apt install gnome-shell-extension-appindicator
+
+# Fedora
+sudo dnf install gnome-shell-extension-appindicator
+
 gnome-extensions list | grep -i appindicator
 ```
 
 On Debian 12 and Ubuntu this is usually `ubuntu-appindicators@ubuntu.com`; some
-packages use the upstream ID `appindicatorsupport@rgcjonas.gmail.com`. Enable the
-ID shown by the command:
+packages, including Fedora's, use the upstream ID
+`appindicatorsupport@rgcjonas.gmail.com`. Enable the ID shown by the command:
 
 ```bash
 gnome-extensions enable ubuntu-appindicators@ubuntu.com
@@ -310,11 +387,37 @@ make deb
 The package is written to `target/debian/record-screen_<version>-1_amd64.deb`.
 Its dependencies are declared in `[package.metadata.deb]` in `Cargo.toml`.
 
+### RPM package
+
+Install the RPM build tools and the Fedora build dependencies listed above,
+then run:
+
+```bash
+make rpm
+```
+
+The package is written to
+`target/rpmbuild/RPMS/x86_64/record-screen-<version>-1.fc<release>.x86_64.rpm`.
+The SPEC file is `packaging/record-screen.spec`. The build fetches crates from
+crates.io, so network access is required unless the Cargo registry is already
+populated.
+
 ## Troubleshooting
 
-**"GStreamer components are missing".** Install `gstreamer1.0-plugins-good`,
-`gstreamer1.0-plugins-bad`, `gstreamer1.0-plugins-ugly` and
-`gstreamer1.0-pipewire`.
+**"GStreamer components are missing".** On Debian/Ubuntu install
+`gstreamer1.0-plugins-good`, `gstreamer1.0-plugins-bad`,
+`gstreamer1.0-plugins-ugly` and `gstreamer1.0-pipewire`. On Fedora install
+`gstreamer1-plugins-good`, `gstreamer1-plugins-bad-free` and
+`gstreamer1-plugins-ugly` (the last one from RPM Fusion Free). The app accepts
+`voaacenc`, `fdkaacenc` or `avenc_aac` as the AAC encoder.
+
+**A recording opens with "missing plugin" on Fedora.** Fedora's default
+`noopenh264` package is a stub without a working H.264 decoder. Install the real
+OpenH264 library and try again:
+
+```bash
+sudo dnf install openh264
+```
 
 **The portal does not show the screen picker.** Check that the portal services
 and PipeWire are running:

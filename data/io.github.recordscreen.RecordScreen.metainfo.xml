@@ -35,6 +35,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.1.5" date="2026-12-10" type="stable">
+      <description>
+        <p>Added Fedora 45 support and RPM packaging, automatic AAC encoder fallback when voaacenc is unavailable, and documentation for RPM Fusion, OpenH264 playback and AppIndicator setup.</p>
+      </description>
+    </release>
     <release version="1.1.4" date="2026-12-08" type="stable">
       <description>
         <p>Fixed microphone and system audio selection when PipeWire exposes audio devices through its own provider, added a video-only fallback when the selected audio source is unavailable, and documented the Ubuntu 22.04 PipeWire Media Session marker.</p>

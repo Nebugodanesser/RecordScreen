@@ -16,7 +16,6 @@ const REQUIRED_ELEMENTS: &[&str] = &[
     "videorate",
     "x264enc",
     "h264parse",
-    "voaacenc",
     "aacparse",
     "mp4mux",
     "filesink",
@@ -30,6 +29,10 @@ pub fn run() -> Result<PathBuf, String> {
             missing.push(*name);
         }
     }
+    let aac_encoder = crate::recorder::aac_encoder_name();
+    if aac_encoder.is_none() {
+        missing.push("AAC encoder (voaacenc, fdkaacenc or avenc_aac)");
+    }
     if !missing.is_empty() {
         return Err(format!(
             "missing GStreamer elements: {}. Install gstreamer1.0-plugins-good, \
@@ -37,6 +40,7 @@ pub fn run() -> Result<PathBuf, String> {
             missing.join(", ")
         ));
     }
+    let aac_encoder = aac_encoder.expect("checked above");
 
     let path = std::env::temp_dir().join("record-screen-self-test.mp4");
     let _ = std::fs::remove_file(&path);
@@ -81,7 +85,7 @@ pub fn run() -> Result<PathBuf, String> {
         .build();
     let audio_filter = make("capsfilter")?;
     audio_filter.set_property("caps", &audio_caps);
-    let audio_encoder = make("voaacenc")?;
+    let audio_encoder = make(aac_encoder)?;
     let audio_parse = make("aacparse")?;
 
     let mux = make("mp4mux")?;

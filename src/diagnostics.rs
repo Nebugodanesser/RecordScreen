@@ -20,7 +20,7 @@ const VIDEO_ELEMENTS: &[&str] = &[
 
 const PREVIEW_ELEMENTS: &[&str] = &["pngenc"];
 
-const AUDIO_ELEMENTS: &[&str] = &["pulsesrc", "voaacenc", "aacparse"];
+const AUDIO_ELEMENTS: &[&str] = &["pulsesrc", "aacparse"];
 
 pub fn run_check() -> bool {
     let mut problems = 0u32;
@@ -121,6 +121,13 @@ pub fn run_check() -> bool {
     problems += check_elements("video", VIDEO_ELEMENTS);
     problems += check_elements("preview", PREVIEW_ELEMENTS);
     problems += check_elements("audio", AUDIO_ELEMENTS);
+    match crate::recorder::aac_encoder_name() {
+        Some(name) => println!("  {name}: OK (audio encoder)"),
+        None => {
+            println!("  AAC encoder: MISSING (audio)");
+            problems += 1;
+        }
+    }
 
     let settings = Settings::load();
     let lang = I18n::load(settings.language).lang();

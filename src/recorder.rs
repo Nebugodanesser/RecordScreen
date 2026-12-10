@@ -337,6 +337,18 @@ struct AudioBranch {
     out_queue: gst::Element,
 }
 
+/// Some distributions (for example Fedora) do not build `voaacenc`. Prefer it
+/// where it exists and fall back to the encoders that are available there.
+const AAC_ENCODERS: &[&str] = &["voaacenc", "fdkaacenc", "avenc_aac"];
+
+/// Returns the first available AAC encoder factory name.
+pub fn aac_encoder_name() -> Option<&'static str> {
+    AAC_ENCODERS
+        .iter()
+        .copied()
+        .find(|name| gst::ElementFactory::find(name).is_some())
+}
+
 fn build_audio_branch(audio_source: AudioSource) -> Result<AudioBranch, String> {
     let source = audio_source_element(audio_source)?;
     if source.find_property("client-name").is_some() {
@@ -355,7 +367,10 @@ fn build_audio_branch(audio_source: AudioSource) -> Result<AudioBranch, String> 
         .property("caps", &caps)
         .build()
         .map_err(element_error("capsfilter"))?;
-    let encoder = make("voaacenc")?;
+    let encoder_name = aac_encoder_name().ok_or_else(|| {
+        "no AAC encoder is available (tried voaacenc, fdkaacenc and avenc_aac)".to_string()
+    })?;
+    let encoder = make(encoder_name)?;
     encoder.set_property("bitrate", 160_000i32);
     let parse = make("aacparse")?;
     let out_queue = make("queue")?;
